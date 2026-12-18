@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>Deluge song optimizer</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: light-dark(#1b1b1f, #e8e8ec);
+				--muted: light-dark(#5d5d66, #a3a3ad);
+				--bg: light-dark(#fafafa, #16161a);
+				--panel: light-dark(#ffffff, #1f1f25);
+				--line: light-dark(#dcdce2, #34343c);
+				--accent: light-dark(#2f5bd3, #8fb0ff);
+				--error: light-dark(#b3261e, #ff8a80);
+				--good: light-dark(#1d6b3a, #7fd69c);
+				--warn: light-dark(#8a5a00, #ffcc66);
+				accent-color: var(--accent);
+				font: 15px/1.5 system-ui, sans-serif;
+				color: var(--fg);
+				background: var(--bg);
+			}
+			body {
+				max-width: 72rem;
+				margin: 0 auto;
+				padding: 1.5rem;
+			}
+			h1 {
+				font-size: 1.5rem;
+				margin: 0 0 0.25rem;
+			}
+			h2 {
+				font-size: 1.15rem;
+				margin: 1.75rem 0 0.5rem;
+			}
+			p.lead,
+			.muted {
+				color: var(--muted);
+			}
+			section.step {
+				background: var(--panel);
+				border: 1px solid var(--line);
+				border-radius: 10px;
+				padding: 1rem 1.25rem;
+				margin: 1rem 0;
+			}
+			#drop {
+				border: 2px dashed var(--line);
+				border-radius: 10px;
+				padding: 2rem 1rem;
+				text-align: center;
+			}
+			#drop.over {
+				border-color: var(--accent);
+				background: color-mix(in srgb, var(--accent) 8%, transparent);
+			}
+			button,
+			.button {
+				font: inherit;
+				padding: 0.45rem 0.9rem;
+				border-radius: 6px;
+				border: 1px solid var(--line);
+				background: var(--panel);
+				color: var(--fg);
+				cursor: pointer;
+				text-decoration: none;
+				display: inline-block;
+			}
+			button.primary,
+			.button.primary {
+				background: var(--accent);
+				border-color: var(--accent);
+				color: light-dark(white, #10131c);
+			}
+			button:disabled {
+				opacity: 0.5;
+				cursor: default;
+			}
+			input[type="file"] {
+				display: none;
+			}
+			.stats {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+				gap: 0.75rem;
+				margin: 0;
+			}
+			.stats > div {
+				border: 1px solid var(--line);
+				border-radius: 8px;
+				padding: 0.5rem 0.75rem;
+			}
+			.stats dt {
+				color: var(--muted);
+				font-size: 0.85rem;
+			}
+			.stats dd {
+				margin: 0;
+				font-size: 1.25rem;
+				font-variant-numeric: tabular-nums;
+			}
+			meter {
+				width: 100%;
+			}
+			ul.findings {
+				list-style: none;
+				padding: 0;
+				margin: 0;
+			}
+			ul.findings li {
+				border-top: 1px solid var(--line);
+				padding: 0.6rem 0;
+				display: flex;
+				gap: 0.6rem;
+				align-items: flex-start;
+			}
+			ul.findings li > :last-child {
+				flex: 1;
+			}
+			ul.findings input {
+				margin-top: 0.3rem;
+			}
+			.title {
+				font-weight: 600;
+			}
+			.error .title {
+				color: var(--error);
+			}
+			.tag {
+				display: inline-block;
+				font-size: 0.75rem;
+				padding: 0 0.4rem;
+				border-radius: 4px;
+				border: 1px solid var(--line);
+				margin-left: 0.3rem;
+				color: var(--muted);
+			}
+			.tag.saves {
+				color: var(--good);
+				border-color: currentColor;
+			}
+			.tag.sound {
+				color: var(--warn);
+				border-color: currentColor;
+			}
+			.cite {
+				font-size: 0.75rem;
+				color: var(--muted);
+			}
+			.table-wrap {
+				overflow-x: auto;
+			}
+			table {
+				border-collapse: collapse;
+				width: 100%;
+				font-size: 0.9rem;
+			}
+			th,
+			td {
+				text-align: left;
+				padding: 0.35rem 0.5rem;
+				border-bottom: 1px solid var(--line);
+				vertical-align: top;
+			}
+			td.num,
+			th.num {
+				text-align: right;
+				font-variant-numeric: tabular-nums;
+			}
+			td.path {
+				word-break: break-all;
+				min-width: 14rem;
+			}
+			.bad {
+				color: var(--error);
+			}
+			progress {
+				width: 100%;
+			}
+			#status.error {
+				color: var(--error);
+			}
+			details {
+				margin-top: 1.5rem;
+			}
+			pre {
+				white-space: pre-wrap;
+				background: var(--bg);
+				border: 1px solid var(--line);
+				border-radius: 6px;
+				padding: 0.75rem;
+				font-size: 0.85rem;
+			}
+			[hidden] {
+				display: none !important;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>Deluge song optimizer</h1>
+		<p class="lead">
+			Finds what makes a Deluge song heavy on CPU, RAM and SD card, and fixes the samples it can. Everything happens in
+			this browser tab: nothing is uploaded.
+		</p>
+
+		<section class="step" id="step-drop" aria-labelledby="h-drop">
+			<h2 id="h-drop">1. Drop your song</h2>
+			<div id="drop">
+				<p>
+					Drop a song package here: a <b>zip</b>, or a <b>folder</b> (a whole SD card works too). It needs the song
+					from <code>SONGS/</code> and the samples it uses.
+				</p>
+				<p>
+					<label class="button" for="pick-zip">Choose a zip…</label>
+					<label class="button" for="pick-folder">Choose a folder…</label>
+				</p>
+				<input type="file" id="pick-zip" accept=".zip,application/zip" />
+				<input type="file" id="pick-folder" webkitdirectory multiple />
+			</div>
+			<div id="song-pick" hidden>
+				<p>This package holds several songs. Which one?</p>
+				<p>
+					<select id="song-select"></select>
+					<button id="song-go" class="primary">Check this song</button>
+				</p>
+			</div>
+			<p id="status" role="status" aria-live="polite"></p>
+			<progress id="progress" hidden></progress>
+		</section>
+
+		<section class="step" id="step-report" aria-labelledby="h-report" hidden>
+			<h2 id="h-report">2. What we found</h2>
+			<div id="report"></div>
+		</section>
+
+		<section class="step" id="step-apply" aria-labelledby="h-apply" hidden>
+			<h2 id="h-apply">3. Get your optimized song</h2>
+			<p id="apply-note"></p>
+			<p><button id="apply" class="primary">Apply the ticked fixes</button></p>
+			<p id="apply-status" role="status" aria-live="polite"></p>
+			<progress id="apply-progress" hidden></progress>
+			<div id="result" hidden>
+				<p><a id="download" class="button primary" download>Download your optimized song</a></p>
+				<details open>
+					<summary>What's in it (OPTIMIZED.txt)</summary>
+					<pre id="notes"></pre>
+				</details>
+			</div>
+			<p><button id="restart">Start over with another song</button></p>
+		</section>
+
+		<details>
+			<summary>Why no "convert to 32-bit"?</summary>
+			<p>
+				It's never cheaper on the Deluge. Every bit depth costs the same CPU to play (the firmware reads each sample as
+				a 32-bit word and masks it), but 32-bit takes twice the RAM and SD bandwidth of 16-bit. 32-bit float is worse
+				still: the Deluge converts it on every load. The useful half of "32-bit 44.1 kHz" is the 44.1 kHz part, which
+				the resample fix does.
+			</p>
+		</details>
+
+		<script type="module" src="app.js"></script>
+	</body>
+</html>

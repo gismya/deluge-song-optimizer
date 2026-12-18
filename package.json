@@ -1,0 +1,8 @@
+{
+  "name": "deluge-song-optimizer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

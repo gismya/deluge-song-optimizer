@@ -1,0 +1,109 @@
+// End to end: the firmware-saved kit_song.XML with generated WAVs -> an optimized package.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readZip, writeZip } from "../lib/zip.js";
+import { packageFromZip } from "../lib/package.js";
+import { analyze } from "../lib/analyze.js";
+import { runRules } from "../lib/rules.js";
+import { buildOptimized } from "../lib/planner.js";
+import { scanSong } from "../lib/songxml.js";
+import { parseAudio, decodeAudio, chunkOrder } from "../lib/audio.js";
+import { latin1 } from "./helpers.js";
+import { buildTestPackage } from "../tools/make_test_package.js";
+
+test("kit_song package -> optimized package", async () => {
+	const zip = writeZip(buildTestPackage({ longFrames: 200000 }));
+	const pkg = await packageFromZip(readZip(zip));
+	assert.deepEqual(pkg.songs, ["SONGS/KITSONG.XML"]);
+
+	const a = await analyze(pkg, "SONGS/KITSONG.XML");
+	const findings = runRules(a);
+	const fixes = findings.filter((f) => f.kind === "fix");
+	const by = (rule, file) => fixes.find((f) => f.rule === rule && f.file.endsWith(file));
+	assert.ok(by("F-rate", "ST24R.WAV")?.defaultOn, "48 kHz file: resample, ticked");
+	assert.ok(by("F-mono-safe", "ST24R.WAV")?.defaultOn, "right channel near-silent: mono, ticked");
+	assert.ok(by("F-bits", "ST24R.WAV")?.defaultOn, "24-bit: 16-bit, ticked");
+	assert.ok(by("F-mono-safe", "KICK.WAV")?.defaultOn, "dual-mono kick");
+	assert.equal(by("F-mono-stereo", "SHARED.WAV")?.defaultOn, false, "real stereo: offered, not ticked");
+	assert.ok(by("F-format", "ST16.WAV")?.defaultOn, "extensible ST16");
+	assert.ok(
+		findings.some((f) => f.rule === "E-unloadable" && f.file.endsWith("ST16.WAV")),
+		"extensible is an error: silent on the Deluge",
+	);
+	assert.equal(fixes.filter((f) => f.file.endsWith("LONG.WAV")).length, 0, "LONG is fine as it is");
+
+	const selected = new Set(findings.filter((f) => f.defaultOn).map((f) => f.id));
+	const out = await buildOptimized(pkg, a, findings, selected);
+	const outZip = writeZip(out.entries);
+	const back = await packageFromZip(readZip(outZip));
+	const names = back.paths.slice().sort();
+	assert.deepEqual(names, [
+		"OPTIMIZED.txt",
+		"SAMPLES/MONOTEST/KICK_OPT.WAV",
+		"SAMPLES/MONOTEST/LONG.WAV",
+		"SAMPLES/MONOTEST/SHARED.WAV",
+		"SAMPLES/MONOTEST/ST16_OPT.WAV",
+		"SAMPLES/MONOTEST/ST24R_OPT.WAV",
+		"SONGS/KITSONG OPT.XML",
+	]);
+
+	// The song references only files that are in the output zip.
+	const songText = latin1(await back.get("SONGS/KITSONG OPT.XML").read());
+	const song = scanSong(songText);
+	const refs = song.refs.filter((r) => r.active && r.path !== "");
+	for (const r of refs) assert.ok(back.paths.includes(r.path), `${r.path} is in the zip under that exact path`);
+
+	// Positions rescaled for the 48 kHz file: 25013 frames -> 22981 at 44.1 kHz.
+	const st24 = refs.filter((r) => r.path.endsWith("ST24R_OPT.WAV"));
+	assert.equal(st24.length, 1);
+	assert.equal(st24[0].positions.startSamplePos.value, 0);
+	assert.equal(st24[0].positions.endSamplePos.value, 22981);
+	// Positions of files that weren't resampled are unchanged.
+	const st16 = refs.filter((r) => r.path.endsWith("ST16_OPT.WAV")).map((r) => [r.positions.startSamplePos.value, r.positions.endSamplePos.value]);
+	assert.deepEqual(st16, [
+		[500, 25000],
+		[0, 264600],
+		[1500, 28000],
+		[0, 30011],
+	]);
+	const kick = refs.find((r) => r.path.endsWith("KICK_OPT.WAV"));
+	assert.equal(kick.positions.endSamplePos.value, 440999955, "sentinel kept");
+
+	// Everything else in the song is byte-identical: only the paths and the ST24R end position changed.
+	const orig = latin1(await pkg.get("SONGS/KITSONG.XML").read());
+	const strip = (t) =>
+		t
+			.replace(/(fileName|filePath)="[^"]*"/g, "$1=…")
+			.replace(/(<audioClip[^>]*?filePath=…\s*startSamplePos="\d+"\s*endSamplePos=")\d+"/g, "$1…");
+	assert.equal(strip(songText), strip(orig));
+
+	// Every output WAV obeys the firmware's load rules.
+	for (const name of names.filter((n) => /\.wav$/i.test(n))) {
+		const data = await back.get(name).read();
+		const info = parseAudio(data);
+		assert.equal(info.formatTag, 1, `${name}: tag 1`);
+		assert.ok(info.channels === 1 || info.channels === 2, `${name}: channels`);
+		assert.ok(info.rate >= 5000 && info.rate <= 96000, `${name}: rate`);
+		assert.ok(info.dataLast, `${name}: data chunk last`);
+	}
+	const st24info = parseAudio(await back.get("SAMPLES/MONOTEST/ST24R_OPT.WAV").read());
+	assert.deepEqual([st24info.rate, st24info.channels, st24info.bits, st24info.frames], [44100, 1, 16, 22981]);
+	const st16data = await back.get("SAMPLES/MONOTEST/ST16_OPT.WAV").read();
+	const st16info = parseAudio(st16data);
+	assert.deepEqual([st16info.rate, st16info.channels, st16info.bits, st16info.frames], [44100, 2, 16, 30011]);
+	assert.deepEqual(st16info.smpl.loops, [{ start: 1000, end: 20000 }], "smpl loop kept");
+	assert.deepEqual(chunkOrder(st16info), ["fmt ", "smpl", "data"], "junk dropped");
+	// The format fix alone is lossless: same samples as the source.
+	const srcData = await pkg.get("SAMPLES/MONOTEST/ST16.WAV").read();
+	assert.deepEqual(decodeAudio(st16data, st16info), decodeAudio(srcData, parseAudio(srcData)));
+	const kickInfo = parseAudio(await back.get("SAMPLES/MONOTEST/KICK_OPT.WAV").read());
+	assert.equal(kickInfo.channels, 1);
+
+	// Unchanged files are byte-identical copies.
+	assert.deepEqual(await back.get("SAMPLES/MONOTEST/SHARED.WAV").read(), await pkg.get("SAMPLES/MONOTEST/SHARED.WAV").read());
+
+	const notes = new TextDecoder().decode(await back.get("OPTIMIZED.txt").read());
+	assert.match(notes, /card root/i);
+	assert.match(notes, /ST24R\.WAV/);
+});
