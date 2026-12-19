@@ -173,6 +173,9 @@
 				word-break: break-all;
 				min-width: 14rem;
 			}
+			.good {
+				color: var(--good);
+			}
 			.bad {
 				color: var(--error);
 			}
@@ -192,6 +195,38 @@
 				border-radius: 6px;
 				padding: 0.75rem;
 				font-size: 0.85rem;
+			}
+			dialog:modal {
+				max-width: min(44rem, 92vw);
+				border: 1px solid var(--line);
+				border-radius: 10px;
+				background: var(--panel);
+				color: var(--fg);
+				overscroll-behavior: contain;
+			}
+			dialog::backdrop {
+				background: rgb(0 0 0 / 0.45);
+				overflow: hidden;
+				overscroll-behavior: contain;
+			}
+			dialog h1 {
+				font-size: 1.15rem;
+				margin-top: 0;
+			}
+			dialog ul {
+				max-height: 40vh;
+				overflow: auto;
+				padding-left: 1.25rem;
+			}
+			code {
+				word-break: break-all;
+			}
+			.warn {
+				color: var(--warn);
+			}
+			.or {
+				color: var(--muted);
+				margin: 0.75rem 0 0.25rem;
 			}
 			[hidden] {
 				display: none !important;
@@ -218,6 +253,19 @@
 				</p>
 				<input type="file" id="pick-zip" accept=".zip,application/zip" />
 				<input type="file" id="pick-folder" webkitdirectory multiple />
+				<p class="or">or, with the Deluge connected to this computer by USB:</p>
+				<p><button type="button" id="pick-device">Connect to Deluge (USB)</button></p>
+				<p class="muted">
+					Reads the song straight off its SD card, and can write the optimized song back. Needs Chrome, Edge or Opera
+					on a computer (Web MIDI with SysEx); not Safari.
+				</p>
+			</div>
+			<div id="port-pick" hidden>
+				<p>
+					<label>Deluge MIDI in <select id="port-in"></select></label>
+					<label>Deluge MIDI out <select id="port-out"></select></label>
+					<button type="button" id="port-go" class="primary">Connect</button>
+				</p>
 			</div>
 			<div id="song-pick" hidden>
 				<p>This package holds several songs. Which one?</p>
@@ -238,7 +286,10 @@
 		<section class="step" id="step-apply" aria-labelledby="h-apply" hidden>
 			<h2 id="h-apply">3. Get your optimized song</h2>
 			<p id="apply-note"></p>
-			<p><button id="apply" class="primary">Apply the ticked fixes</button></p>
+			<p>
+				<button id="write-device" class="primary" hidden>Write to the Deluge…</button>
+				<button id="apply" class="primary">Apply the ticked fixes</button>
+			</p>
 			<p id="apply-status" role="status" aria-live="polite"></p>
 			<progress id="apply-progress" hidden></progress>
 			<div id="result" hidden>
@@ -248,8 +299,31 @@
 					<pre id="notes"></pre>
 				</details>
 			</div>
+			<div id="device-result" hidden>
+				<p class="good">
+					Done. On the Deluge, press LOAD and pick the song <b id="device-song"></b>. The original
+					song and samples are as they were.
+				</p>
+				<details>
+					<summary>Files written</summary>
+					<ul id="device-files"></ul>
+				</details>
+			</div>
 			<p><button id="restart">Start over with another song</button></p>
 		</section>
+
+		<dialog id="confirm-write" aria-labelledby="confirm-title">
+			<h1 id="confirm-title">Write to the Deluge's card?</h1>
+			<p><b>Stop playback on the Deluge first</b>, and don't load or save on it until this is done.</p>
+			<p id="confirm-playing" class="warn" hidden>The Deluge is sending MIDI clock: it looks like it's playing.</p>
+			<p>These new files go on the card. Nothing that's already there is replaced or changed:</p>
+			<ul id="confirm-files"></ul>
+			<p id="confirm-total" class="muted"></p>
+			<form method="dialog">
+				<button value="cancel" autofocus>Cancel</button>
+				<button value="write" class="primary">Write them</button>
+			</form>
+		</dialog>
 
 		<details>
 			<summary>Why no "convert to 32-bit"?</summary>

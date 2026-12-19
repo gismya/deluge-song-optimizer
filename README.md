@@ -2,6 +2,7 @@
 
 A static web page that checks a Deluge song package for what makes it heavy on CPU, RAM and SD bandwidth, and
 rewrites the samples it safely can. It runs entirely in the browser: no server, no upload, no dependencies, no build.
+It reads a zip, a folder, or the Deluge itself over USB, and writes a zip or, over USB, straight back to the card.
 
 ## Run it
 
@@ -17,11 +18,100 @@ A test package: `node tools/make_test_package.js /tmp/test_package.zip` (add `--
 It holds the firmware-saved `test/fixtures/kit_song.XML` with generated WAVs, and a hand-written `DEMO.XML` that
 hits every rule.
 
+## Over USB: "Connect to Deluge (USB)"
+
+With the Deluge plugged in by USB, the page reads the song and its samples straight off the SD card, and "Write to the
+Deluge…" puts the optimized song and samples back on it. No card swapping.
+
+- **Browsers:** Chrome, Edge and Opera on a computer (Web MIDI with SysEx; the browser asks for the permission).
+  Safari has no Web MIDI. Firefox needs the site-permission add-on it offers when a page asks for SysEx. The page
+  says which, when it can't connect. Web MIDI needs a secure context: `http://localhost` (as above) or https.
+- **Ports:** it picks the ports named like "Deluge" that are both an input and an output, "Port 3" first, and pings
+  each. If none answers (other names on Windows) it shows a picker for the input and output.
+- **Firmware:** any community firmware with the SysEx file API (`src/deluge/storage/smsysex.cpp`, 1.2 on).
+- **What it reads:** it lists `SONGS/` (and subfolders), then only the folders the song's references point into. Each
+  sample's first 4 KiB first (format, rate, bits, channels decide most findings; 64 KiB, then the whole file, if the
+  data chunk isn't there yet), and whole files only where the audio matters: stereo files (to compare their channels)
+  and the files it converts. Unchanged samples are never read. The status line shows bytes, speed and time left.
+- **Other songs:** "Check the other songs" reads every other song file (the page says how much first) and adds an
+  advice finding for each converted sample another song uses: those songs keep the original.
+- **Writing back:** a confirmation lists every file it will write and asks you to stop playback first (the firmware
+  has no way to tell over SysEx whether it's playing; if the Deluge sends MIDI clock, the page warns that it seems to
+  be playing). Each file is written as `<name>.TMP`, checked for its size, then renamed to its real name; on an error
+  the temp file is deleted and the write stops. A name that exists is never written over: the planner picks free
+  names from the card's own listing (`<NAME> OPT2.XML`, ...), the write checks again before each file, and the
+  firmware's rename never replaces. A converted file already on the card with the same bytes is used, not written
+  again. Samples go first and the song last. Then load `<NAME> OPT` on the Deluge.
+- **Speed:** see "Measured" below.
+
+The code: `lib/sysexfs.js` is the protocol client over an injected transport (`send(bytes)` plus a message callback;
+no DOM, no Web MIDI), `packageFromDevice` in `lib/package.js` the package, `lib/writeback.js` the write-back.
+`test/fake_deluge.js` is a fake card that handles the messages as `smsysex.cpp` does.
+
+### Protocol facts the client relies on
+
+From the firmware (paths under `src/deluge/`), not from other clients:
+
+- A request is `F0 00 21 7B 01 04 <id> <JSON> [00 <7-bit packed data>] F7`, the reply the same with `05`
+  (`io/midi/midi_engine.cpp:868`, `storage/smsysex.cpp:123-128`). The session reply alone comes as `04` with id 0
+  (`smsysex.cpp:116-121, 745`).
+- A request over 1024 bytes, F0 to F7, overflows the receive buffer and is dropped without a reply
+  (`io/midi/midi_device.h:161`, `midi_engine.cpp:741-745`). A read returns at most 1024 bytes (`smsysex.cpp:524`).
+- At most 4 files are open; a fifth open silently closes the least recently used one (`smsysex.cpp:97-114`), whose
+  fid then answers `FR_NOT_ENABLED` (12). A failed open still takes a slot and a fid.
+- A write block that doesn't unpack to exactly `size` bytes is written as 0 bytes with `err 0`
+  (`smsysex.cpp:635`, `util/pack.c:41`): the client checks every reply's size.
+- `open` with `write: 1` is `FA_CREATE_ALWAYS`: it truncates an existing file (`smsysex.cpp:146`). `rename` is
+  `f_rename`, which fails with `FR_EXIST` rather than replace.
+- `delete`, `mkdir` and `rename` with an empty path get no reply at all (`smsysex.cpp:325, 363, 406`).
+- Names travel as raw code-page-437 bytes in the JSON, unescaped (`storage/JSONSerializer.cpp`); a byte over 0x7F
+  can't go in a SysEx message, so a non-ASCII name can't be opened, and a folder that holds one lists badly.
+- Requests are handled one at a time, in order, only while the card is idle (`smsysex.cpp:781-787`). The client keeps
+  2 reads or 2 writes in flight, matches each reply by id and by fid and address (an id is reused after 7), and
+  retries a lost reply. A retried `open` closes the handle the lost try opened before writing anything: closing it
+  later would write its empty directory entry over the file.
+- The Deluge's USB send ring holds 1024 USB-MIDI packets of 3 bytes and drops what doesn't fit
+  (`io/midi/midi_device_manager.h:42`, `midi_device_manager.cpp:692-695`). A 1024-byte read reply is 1242 bytes: 2
+  fit, 4 in flight lost replies on the desk Deluge every few hundred requests. A reply that arrives with less data
+  than its `size` is treated as lost and retried.
+- Writes go in 512-byte blocks: on the desk Deluge a 757-byte USB write once came out a byte short (cause unknown,
+  `scripts/generative/deluge_files.py` USB_BLOCKS); 833 would still fit the buffer.
+
+### Measured
+
+On the desk Deluge (USB, macOS, `tools/device_run.mjs` through `tools/midi_socket_bridge.py`, a Release build of
+`generative`), with the test package's song under `SONGS/OPTIMIZER_TEST.XML`:
+
+| what | bytes | time | rate |
+| --- | --- | --- | --- |
+| list `SONGS/` (92 songs, subfolders) | | 0.2 s | |
+| analyze: song + 5 headers + 4 stereo files whole | 518 KB of 831 KB | 4.1 s | 127 KB/s |
+| read one file whole (LONG.WAV) | 400 KB | 3.0 s | 135 KB/s |
+| write 6 files (`writeFile` only) | 898 KB | 18.3 s | 49 KB/s |
+| write back 4 files (temp name, size check, rename) | 274 KB | 10.4 s | 26 KB/s |
+| "Check the other songs": 91 songs | 6.5 MB | 52 s | 125 KB/s |
+
+No lost replies in that run (0 retries in 9897 requests). Reads are about 130 KB/s, not the 200 KB/s hoped for;
+writes about 50 KB/s. Per-file overhead (a listing to pick the temp name and to check its size, open, close,
+rename) is what drags the write-back's rate down on small files.
+
 ## Tests
 
     node --test contrib/song_optimizer/test/
 
-Pure logic only (`lib/` has no DOM). Not wired into CI.
+Pure logic only (`lib/` has no DOM). Not wired into CI. `test/sysexfs.test.js` and `test/device.test.js` cover the
+USB mode against the fake Deluge: packing, framing, chunked reads and writes, the open-file limit, lost replies,
+write-then-rename, cleanup on an error, and the whole flow (the card gains exactly the new song and `_OPT_` files).
+
+Against real firmware:
+
+    # delugemu (a ./dbt build release; takes an emulator slot). Over the DIN port: with the pinned delugemu
+    # (nightly-20261102-23d1e74) the firmware's USB-MIDI output reaches the host but nothing sent to it arrives, so
+    # --link usb gets no reply. DIN SysEx goes to the same file handler (io/midi/midi_engine.cpp:677-682).
+    python3 contrib/song_optimizer/tools/emu_usb_check.py --firmware $PWD/build/Release/deluge.elf --work /tmp/sopt-emu
+    # the Deluge on the desk (shared lock; writes only SONGS/OPTIMIZER_TEST*.XML and SAMPLES/OPTIMIZER_TEST/, then
+    # deletes them)
+    ./dbt exec "python3 contrib/song_optimizer/tools/midi_socket_bridge.py -- node contrib/song_optimizer/tools/device_run.mjs --socket {sock} --seed --cleanup --measure-read"
 
 ## What the output is
 
@@ -91,4 +181,17 @@ No "convert to 32-bit": it's never cheaper (2× the RAM and SD of 16-bit, and fl
 - Whole-card drops read every file lazily, but a zip is held in memory whole.
 - Advice reads only the settings stored in the sound; per-clip param automation is ignored.
 - Folder input and drag-and-drop were not exercised by browser automation (the zip input was).
+- USB: the browser check drove the page through a fake Web MIDI (the fake Deluge in the page); Web MIDI to the real
+  Deluge wasn't automated (the embedded browser refuses SysEx permission). The real Deluge was driven from Node with
+  the same `lib/` code.
+- USB: delugemu's USB-MIDI doesn't deliver host input with the pinned build, so the emulator check runs over DIN.
+- USB: names with non-ASCII characters can't be opened or listed reliably (SysEx is 7-bit; the firmware sends raw
+  code-page-437 bytes).
+- USB: a write-back that fails after some files leaves those files (whole, under their real names, unused by any song
+  until the song is written last). No rollback.
+- USB: "Check the other songs" reads song files only, not presets in `SYNTHS/` and `KITS/`, and costs the songs'
+  whole size (6.5 MB, 52 s on the desk card).
+- USB: whole files read for the analysis are kept in memory for the page's lifetime.
+- USB: whether the Deluge is playing is only guessed from MIDI clock; the firmware has no SysEx query for it outside
+  the test-port build.
 - Not tested on hardware: the output has only been checked against the load rules in code.
