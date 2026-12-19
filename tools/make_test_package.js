@@ -112,7 +112,15 @@ function demoSong() {
 						<zone startSamplePos="960" endSamplePos="48000" />
 					</osc1>
 				</sound>
-				<sound name="GONE" polyphonic="auto">
+${Array.from(
+	{ length: 9 },
+	(_, i) => `				<sound name="VOX_HOOK_D${i ? i + 1 : ""}" polyphonic="auto">
+					<osc1 type="sample" fileName="SAMPLES/DEMO/Hat float.wav" timeStretchEnable="1">
+						<zone startSamplePos="0" endSamplePos="9999999" />
+					</osc1>
+				</sound>
+`,
+).join("")}				<sound name="GONE" polyphonic="auto">
 					<osc1 type="sample" fileName="SAMPLES/DEMO/Missing.wav">
 						<zone startSamplePos="0" endSamplePos="9999999" />
 					</osc1>

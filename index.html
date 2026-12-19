@@ -372,7 +372,25 @@
 				display: inline-block;
 				margin-top: 0.4rem;
 			}
-			ul.findings > li.solved {
+			ul.cases {
+				margin: 0.4rem 0 0;
+				padding-left: 1.2rem;
+			}
+			ul.cases li {
+				margin: 0.1rem 0;
+			}
+			ul.cases .subject {
+				font-weight: 500;
+			}
+			ul.cases details summary {
+				font-weight: 400;
+			}
+			.title .count {
+				color: var(--muted);
+				font-weight: 400;
+			}
+			ul.findings > li.solved,
+			ul.cases li.solved {
 				opacity: 0.7;
 			}
 			.causes-title {

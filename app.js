@@ -471,23 +471,66 @@ const solved = (f) => f.rule === "A-clip-stretch" && selected.has(`F-rate:${f.fi
 const stereoStill = (f) => f.stereoFile && !fixFindings().some((x) => x.file === f.stereoFile && x.rule.startsWith("F-mono") && selected.has(x.id));
 const openAdvice = () => findings.filter((f) => f.kind === "advice" && !solved(f));
 
+/** The advice, one group per setting: [{rule, title, why, cite, items}], heaviest first, fully solved ones last. */
+function adviceGroups() {
+	const groups = new Map();
+	for (const f of findings.filter((x) => x.kind === "advice")) {
+		if (!groups.has(f.rule)) groups.set(f.rule, { rule: f.rule, title: f.title, why: f.why, cite: f.cite, items: [] });
+		groups.get(f.rule).items.push(f);
+	}
+	const rank = (g) => (g.items.every(solved) ? 100 : ADVICE_ORDER.indexOf(g.rule));
+	return [...groups.values()].sort((x, y) => rank(x) - rank(y));
+}
+const openSettings = () => adviceGroups().filter((g) => !g.items.every(solved)).length;
+
+const SHOW_CASES = 8; // a longer list folds the rest into "and N more"
+
 function renderAdvice() {
 	if (!$("advice")) return;
-	const rank = (f) => (solved(f) ? 100 : ADVICE_ORDER.indexOf(f.rule));
-	const advice = findings.filter((f) => f.kind === "advice").sort((x, y) => rank(x) - rank(y));
 	$("advice-intro").textContent = openAdvice().length
 		? "This page can't change these, but you can, in the song on the Deluge. Heaviest first."
 		: "Nothing left to change: the ticked fixes take care of it.";
+	const solvedTag = () => h("span", { class: "tag saves" }, "taken care of by the ticked 44.1 kHz fix");
+	const caseItem = (f) =>
+		h(
+			"li",
+			{ class: solved(f) ? "solved" : null },
+			h("span", { class: "subject" }, f.subject),
+			f.detail ? h("span", { class: "muted" }, `: ${f.detail}`) : null,
+			stereoStill(f) ? h("span", { class: "muted" }, " (stereo sample: twice the work again, see the stereo fixes above)") : null,
+			solved(f) ? [" ", solvedTag()] : null,
+		);
 	$("advice").replaceChildren(
-		findingList(
-			advice,
-			(f) =>
-				solved(f)
-					? h("span", { class: "tag saves" }, "taken care of by the ticked 44.1 kHz fix")
-					: stereoStill(f)
-						? h("div", {}, "Its sample is stereo, so that's twice the work again (see the stereo fixes above).")
-						: null,
-			(f) => (solved(f) ? "solved" : ""),
+		h(
+			"ul",
+			{ class: "findings" },
+			adviceGroups().map((g) => {
+				const allSolved = g.items.every(solved);
+				const cases = g.items.filter((f) => f.subject);
+				const shown = cases.length > SHOW_CASES ? cases.slice(0, SHOW_CASES - 2) : cases;
+				const rest = cases.slice(shown.length);
+				return h(
+					"li",
+					{ class: `advice${allSolved ? " solved" : ""}` },
+					h("div", { class: "title" }, g.title, cases.length > 1 ? h("span", { class: "count" }, ` (${cases.length})`) : null),
+					allSolved
+						? solvedTag()
+						: [
+								h("div", {}, cases.length ? g.why : g.items.map((f) => f.message).join(" ")),
+								cases.length
+									? h(
+											"ul",
+											{ class: "cases" },
+											shown.map(caseItem),
+											rest.length
+												? h("li", {}, h("details", {}, h("summary", {}, `and ${rest.length} more`), h("ul", { class: "cases" }, rest.map(caseItem))))
+												: null,
+										)
+									: null,
+							],
+					h("div", { class: "cite" }, `Firmware: ${g.cite}`),
+				);
+			}),
 		),
 	);
 }
@@ -506,6 +549,10 @@ function leftOver() {
 
 /** The causes of CPU load this song has, biggest first: [{text, fixedHere}]. */
 function causes() {
+	const names = (fs) => {
+		const a = fs.map((f) => f.subject);
+		return a.length <= 3 ? joinAnd(a) : `${a.slice(0, 2).join(", ")} and ${a.length - 2} more`;
+	};
 	const out = [];
 	const ticked = (rule) => fixFindings().filter((f) => f.rule === rule && selected.has(f.id));
 	const n = (rule) => fixFindings().filter((f) => f.rule === rule).length;
@@ -515,8 +562,8 @@ function causes() {
 			text: `${plural(rate, "sample")} at another rate than 44.1 kHz, recalculated on every note`,
 			fixed: ticked("F-rate").length === rate,
 		});
-	const ts = findings.filter((f) => f.rule === "A-timestretch").length;
-	if (ts) out.push({ text: `${plural(ts, "sound")} with time-stretched samples` });
+	const ts = findings.filter((f) => f.rule === "A-timestretch");
+	if (ts.length) out.push({ text: `Time-stretched samples on ${plural(ts.length, "sound")} (${names(ts)})` });
 	const stereo = n("F-mono-safe");
 	if (stereo) out.push({ text: `${plural(stereo, "stereo sample")} doing twice the work for a mono sound`, fixed: ticked("F-mono-safe").length === stereo });
 	const side = n("F-mono-side");
@@ -525,8 +572,10 @@ function causes() {
 			text: `${plural(side, "stereo sample")} with one silent channel, doing twice the work`,
 			fixed: ticked("F-mono-side").length === side ? true : "optional",
 		});
-	for (const f of findings.filter((x) => x.rule === "A-unison")) out.push({ text: f.message.split(".")[0] });
-	for (const f of findings.filter((x) => x.rule === "A-poly")) out.push({ text: `${f.message.split(":")[0]}: voices piling up` });
+	const uni = findings.filter((x) => x.rule === "A-unison");
+	if (uni.length) out.push({ text: `UNISON above 1 on ${plural(uni.length, "sound")} (${names(uni)})` });
+	const poly = findings.filter((x) => x.rule === "A-poly");
+	if (poly.length) out.push({ text: `Voices piling up on ${plural(poly.length, "sound")} (${names(poly)})` });
 	return out;
 }
 
@@ -539,7 +588,7 @@ function renderVerdict() {
 	const before = files.reduce((n, f) => n + f.size, 0);
 	const after = files.reduce((n, f) => n + estimateSize(f), 0);
 	const { missing, stuck, unticked } = leftOver();
-	const advice = openAdvice().length;
+	const advice = openSettings();
 	const soundChanges = ticked.some((f) => f.changesSound);
 	const it = (n) => (n === 1 ? "it" : "them");
 
