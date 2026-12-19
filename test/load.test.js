@@ -76,10 +76,19 @@ test("estimateVoices: a kit row and a synth from a song's clips, by section", ()
 	assert.ok(Math.abs(est.busiest.avg - (pad.avg + hat.avg)) < 1e-9);
 });
 
-test("sustain 0: the voice ends with the decay, unless the note ends first and the release runs", () => {
+test("sustain 0: note-offs are ignored, so the voice plays its whole decay, unless the arpeggiator is on", () => {
 	const drum = synth({ env: { decay: -2147483648, sustain: -2147483648, release: 2147483647 } });
 	const m = voiceModel(drum, null);
 	assert.ok(m.duration(5000) < 600, "a ~12 ms decay ends the voice long before the 27 s release");
-	const slow = voiceModel(synth({ env: { decay: 2147483647, sustain: -2147483648, release: -2147483648 } }), null);
-	assert.ok(Math.abs(slow.duration(1000) - (1000 + 256.5)) < 1, "the note ended mid-decay: note plus release");
+	const env = { decay: -1889785613, sustain: -2147483648, release: 2147483647 }; // decay ~0.34 s
+	const kick = voiceModel(synth({ env }), null);
+	assert.ok(Math.abs(kick.duration(1000) - decaySamples(env.decay)) < 1, "a short note still plays the whole decay");
+	const arp = voiceModel(synth({ env, arp: true }), null);
+	assert.ok(Math.abs(arp.duration(1000) - (1000 + releaseSamples(env.release))) < 1, "arp: the note-off starts the release");
+	assert.ok(Math.abs(arp.duration(20000) - decaySamples(env.decay)) < 1, "arp: the decay ends it first");
+});
+
+test("envelope knobs reach the lookup at a quarter scale (the patcher's 2^30 range)", () => {
+	assert.ok(Math.abs(releaseSamples(1275068416) / 44100 - 7.3) < 0.1, "knob ~40 is about 7 s, not the 27 s maximum");
+	assert.ok(Math.abs(decaySamples(-1889785613) / 44100 - 0.34) < 0.01);
 });
