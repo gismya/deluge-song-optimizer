@@ -58,6 +58,7 @@ test("voices piling up: says the current Max Voices, and leaves a sound already 
 			sound("SIX", { polyphonic: "poly", release: 10, maxVoices: 6 }),
 			sound("CAPPED", { polyphonic: "poly", arp: true, maxVoices: 4 }),
 			sound("OLD SONG", { polyphonic: "poly", arp: true, maxVoices: null }),
+			sound("DRUM", { polyphonic: "poly", release: 2147483647, env: { decay: -1889785613, sustain: -2147483648, release: 2147483647 } }),
 		]),
 	);
 	assert.deepEqual(
@@ -67,6 +68,7 @@ test("voices piling up: says the current Max Voices, and leaves a sound already 
 			["SIX", "long release, Max Voices 6"],
 			["OLD SONG", "arpeggiator on, Max Voices 8"],
 		],
+		"DRUM's short decay with sustain 0 ends each note before the release matters",
 	);
 });
 
