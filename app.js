@@ -34,12 +34,13 @@ function h(tag, props = {}, ...children) {
 		else if (k in el && typeof v !== "string") el[k] = v;
 		else el.setAttribute(k, v);
 	}
-	for (const c of children.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+	for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
 	return el;
 }
 
 let device = null; // {fs, portName, lastClock}
 let source = null; // {kind, name}: what's open, for the bar in step 1
+let done = null; // "zip" | "write" once step 3 has a result for the current choice of fixes
 
 // Sizes in plain decimal units (what a musician's file browser shows).
 const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 2 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -102,6 +103,7 @@ function showSource() {
 	if (!source) return;
 	$("source-kind").textContent = source.kind;
 	$("source-name").textContent = source.name;
+	$("change-source").textContent = device ? "Disconnect and open something else" : "Open something else";
 }
 
 async function loadPackage(make, src) {
@@ -179,6 +181,11 @@ drop.addEventListener("drop", (ev) => {
 });
 
 $("song-go").addEventListener("click", () => checkSong($("song-select").value));
+$("song-select").addEventListener("change", () => {
+	if ($("step-report").hidden) return;
+	$("step-report").hidden = $("step-apply").hidden = true;
+	status(`Press “Check this song” to check ${songTitle($("song-select").value)}.`);
+});
 $("change-source").addEventListener("click", () => {
 	reset();
 	source = null;
@@ -353,6 +360,8 @@ async function checkSong(songPath) {
 	analysis.onCard = !!pkg.device;
 	findings = runRules(analysis);
 	selected = new Set(findings.filter((f) => f.kind === "fix" && f.defaultOn).map((f) => f.id));
+	syncImplied();
+	done = null;
 	const r = rateOf(pkg.stats ?? {});
 	status(pkg.device ? `Read ${size(pkg.stats.bytes)} from the Deluge${r ? ` at ${size(r)}/s` : ""}.` : "");
 	$("apply-status").textContent = "";
@@ -382,6 +391,12 @@ function estimateSize(f) {
 	return 128 + Math.round((i.frames * rate) / i.rate) * ch * (bits / 8);
 }
 
+// A format fix comes with any other fix on the same file: the converter always writes a standard WAV.
+const impliedFormat = (f) => f.rule === "F-format" && fixFindings().some((x) => x.file === f.file && x.rule !== "F-format" && selected.has(x.id));
+function syncImplied() {
+	for (const f of fixFindings()) if (impliedFormat(f)) selected.add(f.id);
+}
+
 function renderReport() {
 	const errors = findings.filter((f) => f.kind === "error");
 	const advice = findings.filter((f) => f.kind === "advice");
@@ -391,7 +406,7 @@ function renderReport() {
 	sections.push(h("h3", {}, "Make the samples lighter"));
 	if (fixes.length)
 		sections.push(
-			h("p", { class: "muted" }, "Ticked fixes don't change how the song sounds. Untick anything you want to keep as it is."),
+			h("p", { class: "muted" }, "The fixes ticked for you don't change how the song sounds. Untick anything you'd rather keep as it is."),
 			fixGroups(fixes),
 			whyDetails(fixes),
 		);
@@ -400,71 +415,92 @@ function renderReport() {
 	sections.push(h("h3", {}, "Settings to look at on the Deluge"));
 	sections.push(
 		advice.length
-			? [h("p", { class: "muted" }, "This page can't change these, but you can, in the song on the Deluge."), findingList(advice)]
+			? [h("p", { class: "muted" }, "This page can't change these, but you can, in the song on the Deluge."), h("div", { id: "advice" })]
 			: h("p", { class: "muted" }, "Nothing stands out."),
 	);
 	sections.push(samplesDetails(), citeToggle());
 	$("report").replaceChildren(...sections.flat().filter(Boolean));
 	renderVerdict();
+	renderAdvice();
+}
+
+function renderAdvice() {
+	if (!$("advice")) return;
+	const advice = findings.filter((f) => f.kind === "advice");
+	$("advice").replaceChildren(
+		findingList(advice, (f) =>
+			f.rule === "A-clip-stretch" && selected.has(`F-rate:${f.file}`) ? h("span", { class: "tag saves" }, "the ticked 44.1 kHz fix sorts this out") : null,
+		),
+	);
+}
+
+/** What's still wrong once the ticked fixes are applied. */
+function leftOver() {
+	const fixes = fixFindings();
+	const errors = findings.filter((f) => f.kind === "error");
+	const restoreFor = (file) => fixes.find((f) => f.restores && f.file === file);
+	return {
+		missing: errors.filter((f) => f.rule === "E-missing").length,
+		stuck: errors.filter((f) => f.rule === "E-unloadable" && !restoreFor(f.file)).length,
+		unticked: errors.filter((f) => f.rule === "E-unloadable" && restoreFor(f.file) && !selected.has(restoreFor(f.file).id)).length,
+	};
 }
 
 function renderVerdict() {
 	const files = [...analysis.files.values()];
 	const fixes = fixFindings();
-	const errors = findings.filter((f) => f.kind === "error");
 	const ticked = fixes.filter((f) => selected.has(f.id));
-	const lighter = new Set(ticked.filter((f) => !f.restores || f.saves.length).map((f) => f.file));
+	const restored = new Set(ticked.filter((f) => f.restores).map((f) => f.file));
+	const lighter = new Set(ticked.filter((f) => !f.restores && !restored.has(f.file)).map((f) => f.file));
 	const before = files.reduce((n, f) => n + f.size, 0);
 	const after = files.reduce((n, f) => n + estimateSize(f), 0);
-	const restores = ticked.filter((f) => f.restores).length;
-	const missing = errors.filter((f) => f.rule === "E-missing").length;
-	const stuck = errors.filter((f) => f.rule === "E-unloadable").length - restores;
+	const { missing, stuck, unticked } = leftOver();
 	const advice = findings.filter((f) => f.kind === "advice").length;
 	const soundChanges = ticked.some((f) => f.changesSound);
+	const it = (n) => (n === 1 ? "it" : "them");
 
 	let headline;
-	if (lighter.size) headline = `${plural(lighter.size, "sample")} can be made lighter${soundChanges ? "" : " without changing the sound"}.`;
-	else if (restores) headline = `${plural(restores, "sample")} that won't play can be fixed.`;
+	if (restored.size)
+		headline = `${plural(restored.size, "sample")} won't play on the Deluge. This fixes ${it(restored.size)}${
+			lighter.size ? ` and makes ${plural(lighter.size, "other sample")} lighter` : ""
+		}.`;
+	else if (lighter.size) headline = `${plural(lighter.size, "sample")} can be made lighter${soundChanges ? "" : " without changing the sound"}.`;
 	else if (fixes.length) headline = "No fixes are ticked.";
+	else if (missing || stuck) headline = "The samples that are here are in good shape, but some are missing or won't play.";
 	else headline = "The samples are in good shape.";
 
 	const bullets = [];
-	if (after < before) {
+	if (after < before * 0.99) {
 		const pct = Math.round((1 - after / before) * 100);
 		bullets.push(h("li", {}, "Samples: ", h("span", { class: "size-change" }, `${size(before)} → about ${size(after)}`), ` (${pct}% smaller).`));
 	}
-	if (lighter.size && restores) bullets.push(h("li", {}, `${plural(restores, "sample")} that won't play on the Deluge will play again.`));
 	if (soundChanges) bullets.push(h("li", { class: "warn" }, "You ticked a fix that changes the sound (a stereo mix-down)."));
-	if (stuck > 0) bullets.push(h("li", { class: "bad" }, `${plural(stuck, "sample")} won't play, and this page can't fix ${stuck === 1 ? "it" : "them"}: see Problems.`));
+	if (unticked) bullets.push(h("li", { class: "bad" }, `${plural(unticked, "sample")} won't play unless you tick “Re-save as a standard WAV” for ${it(unticked)}.`));
+	if (stuck) bullets.push(h("li", { class: "bad" }, `${plural(stuck, "sample")} won't play, and this page can't fix ${it(stuck)}: see Problems.`));
 	if (missing) bullets.push(h("li", { class: "bad" }, `${plural(missing, "sample")} ${missing === 1 ? "is" : "are"} missing: see Problems.`));
 	if (before > AUDIO_RAM)
 		bullets.push(h("li", { class: "bad" }, "The samples are bigger than the Deluge's sample memory, so long samples playing at once may cut out."));
 	if (advice) bullets.push(h("li", {}, `${plural(advice, "setting")} on the Deluge worth a look: see below.`));
 
-	const action = pkg.device ? "Write to the Deluge…" : "Make the optimized zip";
+	let action = pkg.device ? "Write to the Deluge…" : "Make the optimized zip";
+	if (done === "zip") action = "Go to the download";
+	if (done === "write") action = "See what was written";
+	const go = () => {
+		goTo("step-apply");
+		if (!done) (pkg.device ? $("write-device") : $("apply")).click();
+	};
 	$("verdict").replaceChildren(
 		h(
 			"div",
 			{ class: "verdict" },
 			h("p", { class: "headline" }, headline),
 			bullets.length ? h("ul", {}, bullets) : null,
-			ticked.length
+			ticked.length || done
 				? h(
 						"div",
 						{ class: "row" },
-						h(
-							"button",
-							{
-								type: "button",
-								class: "primary",
-								onclick: () => {
-									goTo("step-apply");
-									(pkg.device ? $("write-device") : $("apply")).click();
-								},
-							},
-							action,
-						),
-						h("span", { class: "muted" }, "or review the details below first."),
+						h("button", { type: "button", class: "primary", onclick: go }, action),
+						done ? null : h("span", { class: "muted" }, "or look through the details below first."),
 					)
 				: null,
 		),
@@ -473,6 +509,7 @@ function renderVerdict() {
 
 const SAVES = { CPU: "CPU", RAM: "memory", SD: "SD card reads" };
 const joinAnd = (a) => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
+const fixOrder = (f) => (f.restores ? 0 : f.defaultOn ? 1 : 2);
 
 /** The fixes, one box per sample, each fix a checkbox with a short label. */
 function fixGroups(fixes) {
@@ -485,44 +522,57 @@ function fixGroups(fixes) {
 	const gain = (f) => f.size - estimateSize(f);
 	files.sort((x, y) => byFile.get(y.path).some((f) => f.restores) - byFile.get(x.path).some((f) => f.restores) || gain(y) - gain(x));
 	return files.map((file) => {
-		const items = byFile.get(file.path);
-		const sizeEl = h("span", { class: "size-change" });
-		const showSize = () => {
+		const items = byFile.get(file.path).sort((x, y) => fixOrder(x) - fixOrder(y));
+		const meta = h("div", { class: "group-meta" });
+		const options = h("div", {});
+		const render = (focusId) => {
 			const est = estimateSize(file);
-			sizeEl.textContent = est === file.size ? size(file.size) : `${size(file.size)} → about ${size(est)}`;
+			const ticked = new Set(items.filter((f) => selected.has(f.id)).flatMap((f) => f.saves));
+			const saves = Object.keys(SAVES).filter((k) => ticked.has(k));
+			const users = [...file.users];
+			meta.replaceChildren(
+				h("span", {}, users.length ? `Used by ${joinAnd(users)}` : ""),
+				h(
+					"span",
+					{ class: "size-change" },
+					Math.abs(est - file.size) < file.size * 0.02 ? `${size(file.size)}, about the same size` : `${size(file.size)} → about ${size(est)}`,
+				),
+				...(saves.length ? [h("span", { class: "saves-line" }, `Lighter on ${joinAnd(saves.map((x) => SAVES[x]))}`)] : []),
+			);
+			options.replaceChildren(...items.map((f) => fixOption(f, render)));
+			if (focusId) options.querySelector(`[data-id="${CSS.escape(focusId)}"]`)?.focus();
 		};
-		showSize();
-		const users = [...file.users];
-		return h(
-			"fieldset",
-			{ class: `fix-group${items.some((f) => f.restores) ? " restores" : ""}` },
-			h("legend", {}, base(file.path)),
-			h("div", { class: "group-meta" }, h("span", {}, users.length ? `Used by ${joinAnd(users)}` : ""), sizeEl),
-			items.map((f) => fixOption(f, showSize)),
-		);
+		render();
+		return h("fieldset", { class: `fix-group${items.some((f) => f.restores) ? " restores" : ""}` }, h("legend", {}, base(file.path)), meta, options);
 	});
 }
 
-function fixOption(f, onChange) {
+function fixOption(f, rerender) {
+	const implied = impliedFormat(f);
 	const tags = [];
 	if (f.restores) tags.push(h("span", { class: "tag restores" }, "makes it play"));
-	if (f.saves.length) tags.push(h("span", { class: "tag saves" }, `saves ${joinAnd(f.saves.map((s) => SAVES[s]))}`));
 	if (f.changesSound) tags.push(h("span", { class: "tag sound" }, f.changesSound));
 	return h(
 		"label",
 		{ class: "fix-option" },
 		h("input", {
 			type: "checkbox",
+			"data-id": f.id,
 			checked: selected.has(f.id),
+			disabled: implied,
 			onchange: (ev) => {
 				if (ev.target.checked) selected.add(f.id);
 				else selected.delete(f.id);
-				onChange();
+				syncImplied();
+				done = null;
+				rerender(f.id);
 				renderVerdict();
+				renderAdvice();
 				updateApply();
 			},
 		}),
-		h("span", {}, h("span", { class: "label" }, f.label ?? f.title), tags.length ? h("span", { class: "tags" }, tags) : null),
+		h("span", { class: "option-head" }, h("span", { class: "label" }, f.label ?? f.title), ...tags),
+		implied ? h("span", { class: "detail" }, "Comes with the other fixes ticked here: they always save a standard WAV.") : null,
 		f.message ? h("span", { class: "detail" }, f.message) : null,
 		h("span", { class: "detail cite" }, `Firmware: ${f.cite}`),
 	);
@@ -537,12 +587,12 @@ function whyDetails(fixes) {
 		h(
 			"dl",
 			{},
-			rules.map((f) => [h("dt", {}, f.title), h("dd", {}, f.why)]),
+			rules.flatMap((f) => [h("dt", {}, f.title), h("dd", {}, f.why)]),
 		),
 	);
 }
 
-function findingList(items) {
+function findingList(items, extra = () => null) {
 	return h(
 		"ul",
 		{ class: "findings" },
@@ -552,6 +602,7 @@ function findingList(items) {
 				{ class: f.kind },
 				h("div", { class: "title" }, f.title),
 				h("div", {}, f.message),
+				extra(f),
 				h("div", { class: "cite" }, `Firmware: ${f.cite}${f.technical ? `. ${f.technical}` : ""}`),
 			),
 		),
@@ -657,55 +708,38 @@ function sampleTable(files) {
 		.sort((x, y) => (x.path < y.path ? -1 : 1))
 		.map((f) => {
 			const i = f.info;
-			const sd = i.rate * i.channels * Math.ceil(i.bits / 8);
 			const flags = flagsFor(f);
 			if (f.wavetable) flags.unshift("wavetable (left as is)");
 			const viaFallback = f.refs.some((r) => r.viaFallback);
+			const folder = f.path.slice(0, f.path.lastIndexOf("/") + 1);
+			const format = [
+				describeFormat(i),
+				i.rate ? `${i.rate / 1000} kHz` : null,
+				i.bits ? (i.float ? "32-bit float" : `${i.bits}-bit`) : null,
+				describeChannels(f),
+			].filter(Boolean);
 			return h(
 				"tr",
 				{},
 				h(
 					"td",
 					{ class: "path" },
-					h("span", { class: "filename" }, f.path),
+					h("span", { class: "filename" }, base(f.path)),
+					// a break opportunity after each slash, so long folders wrap between names, not inside them
+					h("div", { class: "folder muted" }, folder.split("/").flatMap((part, k, all) => (k < all.length - 1 ? [`${part}/`, h("wbr")] : []))),
 					viaFallback ? h("div", { class: "muted" }, "found in the song's own folder") : null,
 				),
-				h("td", { "data-label": "Format" }, describeFormat(i)),
-				h("td", { class: "num", "data-label": "Rate" }, i.rate ? `${i.rate / 1000} kHz` : "–"),
-				h("td", { class: "num", "data-label": "Bits" }, i.bits ? `${i.float ? "32 float" : i.bits}` : "–"),
-				h("td", { "data-label": "Channels" }, describeChannels(f)),
+				h("td", { "data-label": "Format" }, format.join(" · ")),
 				h("td", { class: "num", "data-label": "Size" }, size(f.size)),
-				h("td", { class: "num", "data-label": "Card reads per note" }, sd ? `${size(sd)}/s` : "–"),
 				h("td", { "data-label": "Used by" }, [...f.users].join(", ")),
 				h("td", { class: f.problems.length ? "bad" : "", "data-label": "Notes" }, flags.join("; ")),
 			);
 		});
-	const th = (text, cls, title) => h("th", { scope: "col", class: cls, title }, text);
+	const th = (text, cls) => h("th", { scope: "col", class: cls }, text);
 	return h(
 		"div",
 		{ class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Samples" },
-		h(
-			"table",
-			{},
-			h(
-				"thead",
-				{},
-				h(
-					"tr",
-					{},
-					th("File"),
-					th("Format"),
-					th("Rate", "num"),
-					th("Bits", "num"),
-					th("Channels"),
-					th("Size", "num"),
-					th("Card reads per note", "num", "How fast one note of it reads the SD card, at its own pitch"),
-					th("Used by"),
-					th("Notes"),
-				),
-			),
-			h("tbody", {}, rows),
-		),
+		h("table", {}, h("thead", {}, h("tr", {}, th("File"), th("Format"), th("Size", "num"), th("Used by"), th("Notes"))), h("tbody", {}, rows)),
 	);
 }
 
@@ -726,8 +760,10 @@ function resetApplyButtons() {
 	$("write-device").classList.add("primary");
 	$("apply").textContent = pkg?.device ? "Download a zip instead" : "Make the optimized zip";
 	$("apply").classList.toggle("primary", !pkg?.device);
+	$("apply").hidden = false;
 }
 
+/** The choice of fixes changed (or a new song was checked): any earlier result no longer matches it. */
 function updateApply() {
 	const n = fixFindings().filter((f) => selected.has(f.id)).length;
 	const title = `“${songTitle(analysis.songPath)} OPT”`;
@@ -742,8 +778,20 @@ function updateApply() {
 			: "No fixes are ticked. You can still make the zip: it packs the song and its samples together.";
 	$("write-device").hidden = !pkg?.device;
 	$("another-song").hidden = !(pkg?.songs.length > 1);
-	$("apply-status").textContent = "";
-	$("result").hidden = true;
+	if (!done) {
+		resetApplyButtons();
+		$("apply-status").textContent = "";
+		$("result").hidden = $("device-result").hidden = true;
+	}
+}
+
+/** "Still silent: …" for step 3's result, or nothing. */
+function leftOverText() {
+	const { missing, stuck, unticked } = leftOver();
+	const parts = [];
+	if (missing) parts.push(`${plural(missing, "sample")} missing`);
+	if (stuck + unticked) parts.push(`${plural(stuck + unticked, "sample")} the Deluge can't play`);
+	return parts.length ? `Still to sort out on the Deluge: ${joinAnd(parts)} (see Problems above). Those sounds stay silent until then.` : "";
 }
 
 /** buildOptimized with progress; over USB the status shows the bytes read. */
@@ -785,12 +833,14 @@ $("apply").addEventListener("click", async () => {
 		a.download = `${name}.zip`;
 		a.textContent = `Download “${name}” (${size(zip.length)})`;
 		$("result-song").textContent = name;
+		$("result-left").textContent = leftOverText();
 		$("notes").textContent = out.notes;
 		$("result").hidden = false;
 		const converted = out.changes.filter((c) => c.from !== c.to).length;
 		$("apply-status").textContent = `Done: ${plural(converted, "sample")} converted.`;
-		$("apply").textContent = pkg.device ? "Download a zip instead" : "Make the zip again";
-		$("apply").classList.remove("primary");
+		$("apply").hidden = true; // back once the choice of fixes changes
+		done = "zip";
+		renderVerdict();
 		a.focus();
 	} catch (e) {
 		console.error(e);
@@ -811,6 +861,7 @@ function confirmWrite(plan) {
 		...plan.reused.map((p) => h("li", { class: "muted" }, h("code", {}, p), ": already on the card with the same audio, not written again")),
 	);
 	$("confirm-total").textContent = `${plural(plan.files.length, "file")}, ${size(total)}${r ? `, ${secs(total / r)}` : ""}.`;
+	$("confirm-go").textContent = `Write ${plural(plan.files.length, "file")}`;
 	const playing = device && performance.now() - device.lastClock < 2000;
 	$("confirm-playing").hidden = !playing;
 	const dlg = $("confirm-write");
@@ -830,18 +881,19 @@ function confirmWrite(plan) {
 
 $("write-device").addEventListener("click", async () => {
 	$("write-device").disabled = $("apply").disabled = true;
-	let writing = false;
+	const before = done === "write" ? $("device-song").textContent : null;
+	$("device-result").hidden = true;
+	let focusTo = null;
 	try {
 		const out = await optimize({ includeUnchanged: false });
 		const plan = writePlan(pkg, out);
 		progress($("apply-progress"), null);
 		$("apply-status").textContent = "";
 		if (!(await confirmWrite(plan))) {
-			$("apply-status").textContent = "Nothing written.";
+			$("apply-status").textContent = before ? `Nothing written this time. ${before}, written before, is still on the card.` : "Nothing written.";
+			focusTo = $("write-device");
 			return;
 		}
-		writing = true;
-		$("device-result").hidden = true;
 		const t0 = performance.now();
 		const { written } = await writeToDevice(device.fs, plan, {
 			onProgress: (p) => {
@@ -856,26 +908,39 @@ $("write-device").addEventListener("click", async () => {
 		const bytes = plan.files.reduce((n, f) => n + f.data.length, 0);
 		$("apply-status").textContent = `Wrote ${plural(written.length, "file")} (${size(bytes)}) in ${secsTaken.toFixed(1)} s.`;
 		$("device-song").textContent = songTitle(out.songName);
+		$("device-left").textContent = leftOverText();
 		$("device-files").replaceChildren(...written.map((p) => h("li", {}, h("code", {}, p))));
 		$("device-result").hidden = false;
 		$("write-device").textContent = "Write again as a new copy…";
 		$("write-device").classList.remove("primary");
+		// the new song can be checked too
+		const sel = $("song-select");
+		if (![...sel.options].some((o) => o.value === out.songName)) {
+			if (Array.isArray(pkg.songs) && !pkg.songs.includes(out.songName)) pkg.songs.push(out.songName);
+			sel.append(h("option", { value: out.songName }, songTitle(out.songName)));
+		}
+		done = "write";
+		renderVerdict();
+		updateApply();
+		focusTo = $("device-done");
 	} catch (e) {
 		console.error(e);
 		let msg = `Something went wrong: ${e.message}`;
 		if (e.written) msg += e.written.length ? ` Written before it stopped (whole, under their real names): ${e.written.join(", ")}.` : " Nothing was written.";
 		if (e.tempFile) msg += e.cleanedUp ? ` The unfinished ${base(e.tempFile)} was deleted.` : ` Couldn't delete the unfinished ${e.tempFile}: delete it on a computer.`;
 		$("apply-status").textContent = msg;
+		focusTo = $("write-device");
 	} finally {
 		progress($("apply-progress"), null);
 		$("write-device").disabled = $("apply").disabled = false;
-		// the dialog hands focus back to the button, which was disabled while writing: put it somewhere useful
-		if (writing) ($("device-result").hidden ? $("write-device") : $("device-done")).focus();
+		// the dialog hands focus back to the button, which was disabled meanwhile: put it somewhere useful
+		focusTo?.focus();
 	}
 });
 
 function reset() {
 	pkg = analysis = null;
+	done = null;
 	findings = [];
 	selected = new Set();
 	$("song-pick").hidden = true;

@@ -110,6 +110,6 @@ test("kit_song package -> optimized package", async () => {
 	assert.deepEqual(await back.get("SAMPLES/MONOTEST/SHARED.WAV").read(), await pkg.get("SAMPLES/MONOTEST/SHARED.WAV").read());
 
 	const notes = new TextDecoder().decode(await back.get("OPTIMIZED.txt").read());
-	assert.match(notes, /card root/i);
+	assert.match(notes, /same folders on your SD card/i);
 	assert.match(notes, /ST24R\.WAV/);
 });

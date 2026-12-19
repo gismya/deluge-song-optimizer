@@ -202,3 +202,11 @@ test("encodeWav dithers (TPDF) only when asked, staying within 1 LSB of the roun
 		"by at most 1 LSB",
 	);
 });
+
+test("an AIFF read from its first 4 KB still knows its length (the USB header read)", () => {
+	const frames = Array.from({ length: 20000 }, (_, i) => [i % 1000, -(i % 1000)]);
+	const full = makeAiff({ frames, bits: 24, rate: 48000 });
+	const head = parseAudio(full.slice(0, 4096), full.length);
+	assert.equal(head.frames, 20000);
+	assert.equal(head.dataBytes, parseAudio(full).dataBytes);
+});

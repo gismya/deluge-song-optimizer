@@ -138,6 +138,9 @@ test("the notes don't promise what a zip can't check, and say a converted name m
 	assert.doesNotMatch(notes, /Nothing on the card is overwritten/);
 	assert.match(notes, /named after (its|their) content/);
 	assert.match(notes, /S OPT\.XML/);
+	assert.match(notes, /Merge/, "warns that Finder's Replace would delete the card's folder");
+	assert.match(notes, /stereo → mono/);
+	assert.doesNotMatch(notes, /PCM|\(LEFT\)|\(MIX\)|\d{5} Hz/, "plain words, no converter jargon");
 });
 
 test("wavetables are never offered a fix and are copied untouched", async () => {

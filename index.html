@@ -103,7 +103,7 @@
 			.button {
 				font: inherit;
 				padding: 0.55rem 1rem;
-				min-block-size: 2.5rem;
+				min-block-size: 2.75rem;
 				border-radius: 8px;
 				border: 1px solid var(--line);
 				background: var(--panel);
@@ -156,7 +156,7 @@
 			}
 			select {
 				font: inherit;
-				min-block-size: 2.5rem;
+				min-block-size: 2.75rem;
 				padding: 0.4rem 0.6rem;
 				border-radius: 8px;
 				border: 1px solid var(--line);
@@ -325,11 +325,28 @@
 				display: inline-flex;
 				flex-wrap: wrap;
 				gap: 0.3rem;
-				vertical-align: 0.1em;
-				margin-left: 0.4rem;
+			}
+			.option-head {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.25rem 0.5rem;
+				align-items: center;
+			}
+			.saves-line {
+				flex-basis: 100%;
+				color: var(--good);
+			}
+			.folder {
+				font-size: 0.8rem;
+			}
+			#device-done:focus {
+				outline: none;
+			}
+			p:empty {
+				display: none;
 			}
 			.tag {
-				font-size: 0.75rem;
+				font-size: 0.8125rem;
 				line-height: 1.5;
 				padding: 0 0.45rem;
 				border-radius: 999px;
@@ -381,6 +398,11 @@
 			}
 			.show-cites .cite {
 				display: block;
+			}
+			.cite-toggle input {
+				inline-size: 1.25rem;
+				block-size: 1.25rem;
+				margin: 0;
 			}
 			.cite-toggle {
 				margin-top: 1.5rem;
@@ -523,7 +545,8 @@
 			}
 
 			dialog:modal {
-				max-inline-size: min(40rem, 92vw);
+				box-sizing: border-box;
+				max-inline-size: min(40rem, calc(100vw - 1.5rem));
 				border: 1px solid var(--line);
 				border-radius: var(--radius);
 				background: var(--panel);
@@ -592,6 +615,7 @@
 			<p class="privacy">Everything happens in this browser tab. Your song is never uploaded.</p>
 		</header>
 
+		<main>
 		<section class="step" id="step-open" aria-labelledby="h-open">
 			<h2 id="h-open"><span class="num" aria-hidden="true">1</span>Open your song</h2>
 			<div id="open-choices">
@@ -603,7 +627,7 @@
 							the whole SD card works too.
 						</p>
 						<div class="row">
-							<button type="button" id="pick-zip-btn" class="primary">Choose a zip…</button>
+							<button type="button" id="pick-zip-btn">Choose a zip…</button>
 							<button type="button" id="pick-folder-btn">Choose a folder…</button>
 						</div>
 						<input type="file" id="pick-zip" accept=".zip,application/zip" hidden />
@@ -662,11 +686,17 @@
 				<ol class="next-steps">
 					<li>Unzip it.</li>
 					<li>
-						Copy the <code>SONGS</code> and <code>SAMPLES</code> folders from it onto the SD card's top level, merging
-						them with the folders already there. Nothing on the card gets replaced.
+						Copy what's inside its <code>SONGS</code> and <code>SAMPLES</code> folders into the same folders on the SD
+						card, keeping the folders inside them.
 					</li>
 					<li>On the Deluge, load the song <b id="result-song"></b>.</li>
 				</ol>
+				<p class="callout">
+					<b>On a Mac:</b> if Finder asks about a folder that's already on the card, hold Option and choose
+					<b>Merge</b>. Never choose <b>Replace</b>: it deletes the card's folder and everything in it. Connecting the
+					Deluge over USB avoids this step.
+				</p>
+				<p id="result-left" class="bad"></p>
 				<details class="notes">
 					<summary>What changed</summary>
 					<pre id="notes"></pre>
@@ -677,6 +707,7 @@
 					<p class="headline">Written to the Deluge</p>
 					<p>On the Deluge, press LOAD and pick the song <b id="device-song"></b>. The original song and samples are as they were.</p>
 				</div>
+				<p id="device-left" class="bad"></p>
 				<details class="notes">
 					<summary>Files written</summary>
 					<ul id="device-files"></ul>
@@ -687,6 +718,7 @@
 				<button type="button" id="restart" class="link">Start over</button>
 			</div>
 		</section>
+		</main>
 
 		<dialog id="confirm-write" aria-labelledby="confirm-title">
 			<h1 id="confirm-title">Write the lighter song to the Deluge?</h1>
@@ -697,7 +729,7 @@
 			<p id="confirm-total" class="muted"></p>
 			<form method="dialog">
 				<button value="cancel" autofocus>Cancel</button>
-				<button value="write" class="primary">Write them</button>
+				<button value="write" class="primary" id="confirm-go">Write them</button>
 			</form>
 		</dialog>
 
