@@ -326,16 +326,6 @@
 			</form>
 		</dialog>
 
-		<details>
-			<summary>Why no "convert to 32-bit"?</summary>
-			<p>
-				It's never cheaper on the Deluge. Every bit depth costs the same CPU to play (the firmware reads each sample as
-				a 32-bit word and masks it), but 32-bit takes twice the RAM and SD bandwidth of 16-bit. 32-bit float is worse
-				still: the Deluge converts it on every load. The useful half of "32-bit 44.1 kHz" is the 44.1 kHz part, which
-				the resample fix does.
-			</p>
-		</details>
-
 		<script type="module" src="app.js"></script>
 	</body>
 </html>
