@@ -548,8 +548,9 @@ function leftOver() {
 }
 
 /** The causes of CPU load this song has, biggest first: [{text, fixedHere}]. */
-// The Deluge's own views measure the song while it plays; this page only reads the file. HIGH CPU INDICATOR is in
-// 1.2 and later (flash_storage.cpp, #1765), VOICE USAGE in 1.3 and later (gui/menu_item/cpu/voice_usage.h, #5005).
+// The Deluge's own views measure the song while it plays; this page only reads the file. VOICE USAGE is in 1.3 and
+// later (gui/menu_item/cpu/voice_usage.h, #5005). HIGH CPU INDICATOR (#1765) came in 1.1, but release 1.2 took it out
+// of the DEFAULTS menu (d25572145e, on release/1.2 only; the 1.2 changelog calls it removed); 1.3 and main list it.
 function measureOnDeluge() {
 	return [
 		h("h3", {}, "Measure it on the Deluge"),
@@ -571,7 +572,7 @@ function measureOnDeluge() {
 		h(
 			"p",
 			{ class: "muted" },
-			"The sample fixes make each voice cheaper, so the voice count may not change: what should stop is the blinking. The settings above lower the count itself. Voice usage needs firmware 1.3 or later; the High CPU indicator, 1.2 or later.",
+			"The sample fixes make each voice cheaper, so the voice count may not change: what should stop is the blinking. The settings above lower the count itself. Both need firmware 1.3 or later: 1.2 doesn't have Voice usage, and leaves High CPU indicator out of its menu.",
 		),
 	];
 }
