@@ -1,0 +1,10 @@
+// The song optimizer as a static site on Cloudflare Workers (assets only, no Worker code: nothing runs server-side,
+// songs never leave the browser). Deploy from this folder: npx wrangler deploy
+{
+	"name": "deluge-song-optimizer",
+	"compatibility_date": "2026-12-19",
+	"assets": {
+		"directory": ".",
+		"not_found_handling": "404-page",
+	},
+}

@@ -4,6 +4,8 @@ A static web page that checks a Deluge song package for what makes it heavy on C
 rewrites the samples it safely can. It runs entirely in the browser: no server, no upload, no dependencies, no build.
 It reads a zip, a folder, or the Deluge itself over USB, and writes a zip or, over USB, straight back to the card.
 
+Live: <https://deluge-song-optimizer.ecnh.workers.dev>
+
 ## Run it
 
 ES modules don't load over `file://`, so serve the folder:
@@ -17,6 +19,16 @@ the fixes, and download the optimized package. Copy the zip's contents onto the 
 A test package: `node tools/make_test_package.js /tmp/test_package.zip` (add `--small` for a 200k-frame LONG.WAV).
 It holds the firmware-saved `test/fixtures/kit_song.XML` with generated WAVs, and a hand-written `DEMO.XML` that
 hits every rule.
+
+## Hosting
+
+The page is published as a Cloudflare Worker with static assets only: no Worker code, so nothing runs server-side
+and songs never leave the browser. `wrangler.jsonc` names it, `.assetsignore` keeps `test/`, `tools/` and the docs
+off the site, and `_headers` sets a strict Content-Security-Policy plus `Permissions-Policy: midi=(self)`. HTTPS is
+what lets Web MIDI with SysEx work there. To publish (needs `npx wrangler login` to the account first):
+
+    cd contrib/song_optimizer
+    npx wrangler deploy
 
 ## Over USB: "Connect to Deluge (USB)"
 
