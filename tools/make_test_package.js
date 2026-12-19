@@ -91,6 +91,9 @@ function demoSong() {
 					<attack>0x80000000</attack>
 					<release>0x40000000</release>
 				</envelope1>
+				<patchCables>
+					<patchCable source="lfo1" destination="pitch" amount="0x08000000" />
+				</patchCables>
 			</defaultParams>
 		</sound>
 		<kit presetName="DEMO KIT">
@@ -130,6 +133,17 @@ ${Array.from(
 		<audioTrack name="LOOP" />
 	</instruments>
 	<sessionClips>
+		<instrumentClip instrumentPresetName="DEMO KIT" length="384">
+			<noteRows>
+				<noteRow drumIndex="1">
+					<soundParams>
+						<patchCables>
+							<patchCable source="envelope2" destination="pitch" amount="0x20000000" />
+						</patchCables>
+					</soundParams>
+				</noteRow>
+			</noteRows>
+		</instrumentClip>
 		<audioClip
 			trackName="LOOP"
 			filePath="SAMPLES/DEMO/Loop 48k.wav"

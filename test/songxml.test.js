@@ -182,3 +182,94 @@ test("latin1 bytes survive a scan and splice untouched", () => {
 	const out = spliceText(t, [{ ...s.refs[0].positions.endSamplePos, value: "9" }]);
 	assert.equal(out, t.replace('endSamplePos="10"', 'endSamplePos="9"'));
 });
+
+// Params that play live in the clips: a synth clip names its sound by instrumentPresetName (+ slot), a kit clip's
+// note row by drumIndex into the kit's soundSources.
+const clipParamsSong = `<?xml version="1.0" encoding="UTF-8"?>
+<song>
+	<instruments>
+		<sound presetName="LEAD" polyphonic="poly" maxVoices="127">
+			<osc1 type="sample" fileName="SAMPLES/lead.wav"/>
+			<osc2 type="sample" fileName="SAMPLES/lead2.wav" linearInterpolation="1"/>
+		</sound>
+		<sound presetName="LEAD" presetSlot="2" polyphonic="poly">
+			<osc1 type="sample" fileName="SAMPLES/lead.wav"/>
+		</sound>
+		<sound presetName="SAWS">
+			<osc1 type="saw"/>
+			<defaultParams portamento="0x80000000">
+				<patchCables>
+					<patchCable source="lfo1" destination="pitch" amount="0x10000000"/>
+				</patchCables>
+			</defaultParams>
+		</sound>
+		<kit presetName="KIT 1">
+			<soundSources>
+				<midiOutput channel="1" note="36"/>
+				<sound name="TOM" polyphonic="auto">
+					<osc1 type="sample" fileName="SAMPLES/tom.wav"/>
+				</sound>
+				<sound name="HAT">
+					<osc1 type="sample" linearInterpolation="1" fileName="SAMPLES/hat.wav"/>
+				</sound>
+			</soundSources>
+		</kit>
+	</instruments>
+	<sessionClips>
+		<instrumentClip instrumentPresetName="LEAD">
+			<soundParams portamento="0xB333332A">
+				<patchCables>
+					<patchCable source="lfo1" destination="oscBPitch" amount="0x20000000"/>
+					<patchCable source="envelope2" destination="pitch" amount="0x00000000"/>
+					<patchCable source="velocity" destination="pitch" amount="0x20000000"/>
+					<patchCable source="random" destination="volume" amount="0x20000000"/>
+				</patchCables>
+				<envelope1 release="0x10000000"/>
+			</soundParams>
+		</instrumentClip>
+		<instrumentClip instrumentPresetName="LEAD" instrumentPresetSlot="2">
+			<soundParams>
+				<patchCables>
+					<patchCable source="lfo3" destination="oscAPitch" amountLayered="1:20000000"/>
+				</patchCables>
+			</soundParams>
+		</instrumentClip>
+		<instrumentClip instrumentPresetName="KIT 1">
+			<noteRows>
+				<noteRow drumIndex="1">
+					<soundParams>
+						<patchCables>
+							<patchCable source="envelope2" destination="pitch" amount="0x40000000">
+								<depthControlledBy>
+									<patchCable source="aftertouch" amount="0x10000000"/>
+								</depthControlledBy>
+							</patchCable>
+						</patchCables>
+					</soundParams>
+				</noteRow>
+				<noteRow drumIndex="2">
+					<soundParams>
+						<patchCables>
+							<patchCable source="envelope2" destination="pitch" amount="0x40000000"/>
+						</patchCables>
+					</soundParams>
+				</noteRow>
+			</noteRows>
+		</instrumentClip>
+	</sessionClips>
+</song>
+`;
+
+test("what moves a sample's pitch, read from the sound and from the clips that play it", () => {
+	const s = scanSong(clipParamsSong);
+	const by = (name, i = 0) => s.sounds.filter((x) => x.name === name)[i];
+	const lead = by("LEAD");
+	// osc2 (the oscBPitch target) is linear already; portamento moves osc1. Velocity sets pitch once per note: no move.
+	assert.deepEqual(lead.pitchMovers, ["portamento"]);
+	assert.equal(lead.release, 0x10000000, "the clip's release counts");
+	assert.equal(lead.maxVoices, 127);
+	assert.deepEqual(by("LEAD", 1).pitchMovers, ["LFO 3"], "the clip with the same name and slot 2");
+	assert.deepEqual(by("SAWS").pitchMovers, [], "no sample oscillator");
+	assert.deepEqual(by("TOM").pitchMovers, ["envelope 2"], "drumIndex counts the kit's non-sound rows too");
+	assert.deepEqual(by("HAT").pitchMovers, [], "linear interpolation already");
+});

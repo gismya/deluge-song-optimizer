@@ -458,14 +458,14 @@ function renderReport() {
 			? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })]
 			: h("p", { class: "muted" }, "Nothing stands out."),
 	);
-	sections.push(samplesDetails(), citeToggle());
+	sections.push(measureOnDeluge(), samplesDetails(), citeToggle());
 	$("report").replaceChildren(...sections.flat().filter(Boolean));
 	renderVerdict();
 	renderAdvice();
 }
 
 // Heaviest first: what costs every voice, then what costs per sound, then housekeeping.
-const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-dx7", "A-grain", "A-drive", "A-many-sounds", "A-priority", "A-shared"];
+const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-pitch-moves", "A-dx7", "A-grain", "A-drive", "A-many-sounds", "A-priority", "A-shared"];
 /** Advice a ticked fix already takes care of. */
 const solved = (f) => f.rule === "A-clip-stretch" && selected.has(`F-rate:${f.file}`);
 const stereoStill = (f) => f.stereoFile && !fixFindings().some((x) => x.file === f.stereoFile && x.rule.startsWith("F-mono") && selected.has(x.id));
@@ -548,6 +548,34 @@ function leftOver() {
 }
 
 /** The causes of CPU load this song has, biggest first: [{text, fixedHere}]. */
+// The Deluge's own views measure the song while it plays; this page only reads the file. HIGH CPU INDICATOR is in
+// 1.2 and later (flash_storage.cpp, #1765), VOICE USAGE in 1.3 and later (gui/menu_item/cpu/voice_usage.h, #5005).
+function measureOnDeluge() {
+	return [
+		h("h3", {}, "Measure it on the Deluge"),
+		h("p", {}, "This page reads the song file. The Deluge can show how hard it works while the song plays. Check the song you have now, then the lighter one:"),
+		h(
+			"ol",
+			{ class: "next-steps" },
+			h("li", {}, "In ", h("b", {}, "SETTINGS › DEFAULTS"), ", turn ", h("b", {}, "HIGH CPU INDICATOR"), " on. The PLAY button then blinks whenever the Deluge cuts a note short to keep up."),
+			h(
+				"li",
+				{},
+				"Play the busiest part of the song and open ",
+				h("b", {}, "SETTINGS › VOICE USAGE"),
+				". ",
+				h("b", {}, "MAX"),
+				" is the most voices that played at once since you opened it.",
+			),
+		),
+		h(
+			"p",
+			{ class: "muted" },
+			"The sample fixes make each voice cheaper, so the voice count may not change: what should stop is the blinking. The settings above lower the count itself. Voice usage needs firmware 1.3 or later; the High CPU indicator, 1.2 or later.",
+		),
+	];
+}
+
 function causes() {
 	const names = (fs) => {
 		const a = fs.map((f) => f.subject);
@@ -559,7 +587,7 @@ function causes() {
 	const rate = n("F-rate");
 	if (rate)
 		out.push({
-			text: `${plural(rate, "sample")} at another rate than 44.1 kHz, recalculated on every note`,
+			text: `${plural(rate, "sample")} at another rate than 44.1 kHz, recalculated to play`,
 			fixed: ticked("F-rate").length === rate,
 		});
 	const ts = findings.filter((f) => f.rule === "A-timestretch");
@@ -576,6 +604,8 @@ function causes() {
 	if (uni.length) out.push({ text: `UNISON above 1 on ${plural(uni.length, "sound")} (${names(uni)})` });
 	const poly = findings.filter((x) => x.rule === "A-poly");
 	if (poly.length) out.push({ text: `Voices piling up on ${plural(poly.length, "sound")} (${names(poly)})` });
+	const moving = findings.filter((x) => x.rule === "A-pitch-moves");
+	if (moving.length) out.push({ text: `Samples with moving pitch, recalculated live, on ${plural(moving.length, "sound")} (${names(moving)})` });
 	return out;
 }
 

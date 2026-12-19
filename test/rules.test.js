@@ -47,5 +47,38 @@ test("advice says the setting's why once, and each sound it applies to as a subj
 	);
 	const poly = findings.find((f) => f.rule === "A-poly");
 	assert.equal(poly.subject, "PAD");
-	assert.equal(poly.detail, "arpeggiator on, long release");
+	assert.equal(poly.detail, "arpeggiator on, long release, Max Voices 8");
+	assert.match(poly.why, /MAX VOICES/);
+});
+
+test("voices piling up: says the current Max Voices, and leaves a sound already capped low alone", () => {
+	const findings = runRules(
+		analysis([
+			sound("OFF", { polyphonic: "poly", arp: true, maxVoices: 127 }),
+			sound("SIX", { polyphonic: "poly", release: 10, maxVoices: 6 }),
+			sound("CAPPED", { polyphonic: "poly", arp: true, maxVoices: 4 }),
+			sound("OLD SONG", { polyphonic: "poly", arp: true, maxVoices: null }),
+		]),
+	);
+	assert.deepEqual(
+		findings.filter((f) => f.rule === "A-poly").map((f) => [f.subject, f.detail]),
+		[
+			["OFF", "arpeggiator on, Max Voices off"],
+			["SIX", "long release, Max Voices 6"],
+			["OLD SONG", "arpeggiator on, Max Voices 8"],
+		],
+	);
+});
+
+test("samples with moving pitch: one card, the sounds and what moves them", () => {
+	const findings = runRules(
+		analysis([sound("LEAD", { pitchMovers: ["LFO 1", "portamento"] }), sound("KICK", { pitchMovers: [] }), sound("OLD")]),
+	);
+	const moving = findings.filter((f) => f.rule === "A-pitch-moves");
+	assert.deepEqual(
+		moving.map((f) => [f.subject, f.detail]),
+		[["LEAD", "LFO 1, portamento"]],
+	);
+	assert.match(moving[0].why, /INTERPOLATION/);
+	assert.match(moving[0].why, /LINEAR/);
 });
