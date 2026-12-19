@@ -38,15 +38,21 @@ test("kit_song package -> optimized package", async () => {
 	const outZip = writeZip(out.entries);
 	const back = await packageFromZip(readZip(outZip));
 	const names = back.paths.slice().sort();
+	const opt = (stem) => {
+		const hits = names.filter((n) => new RegExp(`^SAMPLES/MONOTEST/${stem}_OPT_[0-9A-F]{8}\\.WAV$`).test(n));
+		assert.equal(hits.length, 1, `${stem}: one converted file`);
+		return hits[0];
+	};
+	const [KICK, ST16, ST24R] = ["KICK", "ST16", "ST24R"].map(opt);
 	assert.deepEqual(names, [
 		"OPTIMIZED.txt",
-		"SAMPLES/MONOTEST/KICK_OPT.WAV",
+		KICK,
 		"SAMPLES/MONOTEST/LONG.WAV",
 		"SAMPLES/MONOTEST/SHARED.WAV",
-		"SAMPLES/MONOTEST/ST16_OPT.WAV",
-		"SAMPLES/MONOTEST/ST24R_OPT.WAV",
+		ST16,
+		ST24R,
 		"SONGS/KITSONG OPT.XML",
-	]);
+	].sort());
 
 	// The song references only files that are in the output zip.
 	const songText = latin1(await back.get("SONGS/KITSONG OPT.XML").read());
@@ -55,19 +61,19 @@ test("kit_song package -> optimized package", async () => {
 	for (const r of refs) assert.ok(back.paths.includes(r.path), `${r.path} is in the zip under that exact path`);
 
 	// Positions rescaled for the 48 kHz file: 25013 frames -> 22981 at 44.1 kHz.
-	const st24 = refs.filter((r) => r.path.endsWith("ST24R_OPT.WAV"));
+	const st24 = refs.filter((r) => r.path === ST24R);
 	assert.equal(st24.length, 1);
 	assert.equal(st24[0].positions.startSamplePos.value, 0);
 	assert.equal(st24[0].positions.endSamplePos.value, 22981);
 	// Positions of files that weren't resampled are unchanged.
-	const st16 = refs.filter((r) => r.path.endsWith("ST16_OPT.WAV")).map((r) => [r.positions.startSamplePos.value, r.positions.endSamplePos.value]);
+	const st16 = refs.filter((r) => r.path === ST16).map((r) => [r.positions.startSamplePos.value, r.positions.endSamplePos.value]);
 	assert.deepEqual(st16, [
 		[500, 25000],
 		[0, 264600],
 		[1500, 28000],
 		[0, 30011],
 	]);
-	const kick = refs.find((r) => r.path.endsWith("KICK_OPT.WAV"));
+	const kick = refs.find((r) => r.path === KICK);
 	assert.equal(kick.positions.endSamplePos.value, 440999955, "sentinel kept");
 
 	// Everything else in the song is byte-identical: only the paths and the ST24R end position changed.
@@ -87,9 +93,9 @@ test("kit_song package -> optimized package", async () => {
 		assert.ok(info.rate >= 5000 && info.rate <= 96000, `${name}: rate`);
 		assert.ok(info.dataLast, `${name}: data chunk last`);
 	}
-	const st24info = parseAudio(await back.get("SAMPLES/MONOTEST/ST24R_OPT.WAV").read());
+	const st24info = parseAudio(await back.get(ST24R).read());
 	assert.deepEqual([st24info.rate, st24info.channels, st24info.bits, st24info.frames], [44100, 1, 16, 22981]);
-	const st16data = await back.get("SAMPLES/MONOTEST/ST16_OPT.WAV").read();
+	const st16data = await back.get(ST16).read();
 	const st16info = parseAudio(st16data);
 	assert.deepEqual([st16info.rate, st16info.channels, st16info.bits, st16info.frames], [44100, 2, 16, 30011]);
 	assert.deepEqual(st16info.smpl.loops, [{ start: 1000, end: 20000 }], "smpl loop kept");
@@ -97,7 +103,7 @@ test("kit_song package -> optimized package", async () => {
 	// The format fix alone is lossless: same samples as the source.
 	const srcData = await pkg.get("SAMPLES/MONOTEST/ST16.WAV").read();
 	assert.deepEqual(decodeAudio(st16data, st16info), decodeAudio(srcData, parseAudio(srcData)));
-	const kickInfo = parseAudio(await back.get("SAMPLES/MONOTEST/KICK_OPT.WAV").read());
+	const kickInfo = parseAudio(await back.get(KICK).read());
 	assert.equal(kickInfo.channels, 1);
 
 	// Unchanged files are byte-identical copies.

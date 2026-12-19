@@ -25,8 +25,10 @@ Pure logic only (`lib/` has no DOM). Not wired into CI.
 
 ## What the output is
 
-Non-destructive. Converted files get new names next to the originals (`KICK_OPT.WAV`, then `_OPT2`…); the song is
-written as a new song (`SONGS/<NAME> OPT.XML`) with every reference repointed. A reference found only through the
+Non-destructive. Converted files get new names next to the originals, named after their content
+(`KICK_OPT_1A2B3C4D.WAV`, the CRC-32 of the converted file): the page sees only the package, not the card, so an
+`_OPT` file already on the card from optimizing another song can only share the name if it holds the same audio. The
+song is written as a new song (`SONGS/<NAME> OPT.XML`) with every reference repointed. A reference found only through the
 collect-media folder (`SONGS/<song>/…`) is written out in full, since the new song name breaks that fallback. The zip
 holds the new song, every sample it uses and `OPTIMIZED.txt`. Other songs and presets keep the originals: a resampled
 file under the old name would break their sample positions.
