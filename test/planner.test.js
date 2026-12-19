@@ -169,3 +169,14 @@ test("advice rules read the XML", async () => {
 	const rules = new Set(runRules(a).map((f) => f.rule));
 	for (const r of ["A-unison", "A-timestretch", "A-poly", "A-drive", "A-grain", "A-dx7"]) assert.ok(rules.has(r), r);
 });
+
+test("reserved song names (a zip made earlier this session) aren't used again", async () => {
+	const dual = makeWav({ frames: stereoNoise(3, 400).map((f) => [f[0], f[0]]) });
+	const pkg = mem({ "SONGS/S.XML": synthSong(["SAMPLES/k.wav"]), "SAMPLES/k.wav": dual, "SONGS/S OPT.XML": "written before" });
+	const a = await analyze(pkg, "SONGS/S.XML");
+	const findings = runRules(a);
+	const sel = new Set(findings.filter((f) => f.defaultOn).map((f) => f.id));
+	assert.equal((await buildOptimized(pkg, a, findings, sel)).songName, "SONGS/S OPT2.XML");
+	const out = await buildOptimized(pkg, a, findings, sel, { reserved: new Set(["songs/s opt2.xml"]) });
+	assert.equal(out.songName, "SONGS/S OPT3.XML");
+});

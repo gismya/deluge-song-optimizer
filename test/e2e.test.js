@@ -22,7 +22,10 @@ test("kit_song package -> optimized package", async () => {
 	const fixes = findings.filter((f) => f.kind === "fix");
 	const by = (rule, file) => fixes.find((f) => f.rule === rule && f.file.endsWith(file));
 	assert.ok(by("F-rate", "ST24R.WAV")?.defaultOn, "48 kHz file: resample, ticked");
-	assert.ok(by("F-mono-safe", "ST24R.WAV")?.defaultOn, "right channel near-silent: mono, ticked");
+	assert.equal(by("F-mono-safe", "ST24R.WAV"), undefined, "one silent channel isn't a no-change fix");
+	const side = by("F-mono-side", "ST24R.WAV");
+	assert.equal(side?.defaultOn, false, "right channel silent: mono offered, not ticked (it moves the sound to the centre)");
+	assert.ok(side.changesSound);
 	assert.ok(by("F-bits", "ST24R.WAV")?.defaultOn, "24-bit: 16-bit, ticked");
 	assert.ok(by("F-mono-safe", "KICK.WAV")?.defaultOn, "dual-mono kick");
 	assert.equal(by("F-mono-stereo", "SHARED.WAV")?.defaultOn, false, "real stereo: offered, not ticked");
@@ -94,7 +97,7 @@ test("kit_song package -> optimized package", async () => {
 		assert.ok(info.dataLast, `${name}: data chunk last`);
 	}
 	const st24info = parseAudio(await back.get(ST24R).read());
-	assert.deepEqual([st24info.rate, st24info.channels, st24info.bits, st24info.frames], [44100, 1, 16, 22981]);
+	assert.deepEqual([st24info.rate, st24info.channels, st24info.bits, st24info.frames], [44100, 2, 16, 22981]);
 	const st16data = await back.get(ST16).read();
 	const st16info = parseAudio(st16data);
 	assert.deepEqual([st16info.rate, st16info.channels, st16info.bits, st16info.frames], [44100, 2, 16, 30011]);

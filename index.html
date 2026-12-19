@@ -101,6 +101,7 @@
 			/* buttons */
 			button,
 			.button {
+				box-sizing: border-box;
 				font: inherit;
 				padding: 0.55rem 1rem;
 				min-block-size: 2.75rem;
@@ -307,6 +308,27 @@
 			}
 			.fix-option:hover {
 				background: var(--sunken);
+			}
+			.fix-option:has(input:disabled) {
+				cursor: default;
+				background: none;
+			}
+			fieldset.plain {
+				border: 0;
+				padding: 0;
+				margin: 0;
+				min-inline-size: 0;
+			}
+			.visually-hidden {
+				position: absolute;
+				inline-size: 1px;
+				block-size: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			#apply-note:focus {
+				outline: none;
 			}
 			.fix-option input {
 				inline-size: 1.25rem;
@@ -703,7 +725,7 @@
 
 		<section class="step" id="step-apply" aria-labelledby="h-apply" hidden>
 			<h2 id="h-apply" tabindex="-1"><span class="num" aria-hidden="true">3</span>Get the lighter song</h2>
-			<p id="apply-note"></p>
+			<p id="apply-note" tabindex="-1"></p>
 			<div class="row" id="apply-row">
 				<button type="button" id="write-device" class="primary big" hidden>Write to the Deluge…</button>
 				<button type="button" id="apply" class="primary big">Make the optimized zip</button>
@@ -712,6 +734,19 @@
 			<progress id="apply-progress" aria-label="Progress" hidden></progress>
 			<p id="apply-detail" class="muted"></p>
 			<p id="apply-left" class="bad"></p>
+			<div id="device-result" hidden>
+				<h3>On the Deluge</h3>
+				<div class="done" tabindex="-1" id="device-done">
+					<p class="headline">Written to the Deluge</p>
+					<p>On the Deluge, press LOAD and pick the song <b id="device-song"></b>. The original song and samples are as they were.</p>
+					<p id="device-history" class="muted"></p>
+					<p id="device-stale" class="warn" hidden>Your choice of fixes has changed since this write.</p>
+				</div>
+				<details class="notes">
+					<summary>Files written</summary>
+					<ul id="device-files"></ul>
+				</details>
+			</div>
 			<div id="result" hidden>
 				<h3>Your zip</h3>
 				<p id="result-stale" class="callout" hidden>
@@ -720,6 +755,9 @@
 				<div class="row">
 					<a id="download" class="button primary big" download>Download</a>
 				</div>
+				<p id="zip-new-only" class="muted" hidden>
+					It holds only the new files: the song and the converted samples. Everything else is on the Deluge's card already.
+				</p>
 				<p>Then:</p>
 				<ol class="next-steps">
 					<li>Unzip it.</li>
@@ -731,24 +769,12 @@
 				</ol>
 				<p class="callout">
 					<b>On a Mac:</b> hold Option while you drag a folder onto one that's already on the card, then choose
-					<b>Merge</b>. Never choose <b>Replace</b>: it deletes the card's folder and everything in it. Connecting the
-					Deluge over USB avoids this step.
+					<b>Merge</b>. Never choose <b>Replace</b>: it deletes the card's folder and everything in it.<span id="usb-tip">
+						Connecting the Deluge over USB avoids this step.</span>
 				</p>
 				<details class="notes">
 					<summary>What changed</summary>
 					<pre id="notes"></pre>
-				</details>
-			</div>
-			<div id="device-result" hidden>
-				<h3>On the Deluge</h3>
-				<div class="done" tabindex="-1" id="device-done">
-					<p class="headline">Written to the Deluge</p>
-					<p>On the Deluge, press LOAD and pick the song <b id="device-song"></b>. The original song and samples are as they were.</p>
-					<p id="device-history" class="muted"></p>
-				</div>
-				<details class="notes">
-					<summary>Files written</summary>
-					<ul id="device-files"></ul>
 				</details>
 			</div>
 			<div class="row">

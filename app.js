@@ -381,6 +381,7 @@ async function checkSong(songPath) {
 	selected = new Set(findings.filter((f) => f.kind === "fix" && f.defaultOn).map((f) => f.id));
 	syncImplied();
 	results = { zip: null, writes: [] };
+	$("apply-status").textContent = "";
 	detail("");
 	const r = rateOf(pkg.stats ?? {});
 	status(pkg.device ? `Read ${size(pkg.stats.bytes)} from the Deluge${r ? ` at about ${size(r)}/s` : ""}.` : "");
@@ -421,6 +422,7 @@ function syncImplied() {
 /** Everything that depends on the choice of fixes, redrawn after a change. */
 function choiceChanged() {
 	syncImplied();
+	$("apply-status").textContent = "";
 	renderVerdict();
 	renderAdvice();
 	renderSampleTable();
@@ -443,7 +445,7 @@ function renderReport() {
 					? "The fixes ticked for you don't change how the song sounds. Untick anything you'd rather keep as it is."
 					: "Nothing needs fixing. These are optional, and change the sound.",
 			),
-			fixGroups(fixes),
+			h("fieldset", { id: "fixes", class: "plain" }, h("legend", { class: "visually-hidden" }, "Fixes"), fixGroups(fixes)),
 			whyDetails(fixes),
 		);
 	else sections.push(h("p", { class: "muted" }, "The samples are already in a shape the Deluge plays easily."));
@@ -555,7 +557,13 @@ function renderVerdict() {
 	if (advice) bullets.push(h("li", {}, `${plural(advice, "setting")} on the Deluge worth a look: see below.`));
 
 	const latest = currentResult();
-	let action = pkg.device ? "Write to the Deluge…" : "Make the optimized zip";
+	let action = pkg.device
+		? results.writes.length
+			? "Write a new version…"
+			: "Write to the Deluge…"
+		: results.zip
+			? "Make the zip again"
+			: "Make the optimized zip";
 	if (latest === "zip") action = "Go to the download";
 	if (latest === "write") action = "See what was written";
 	const go = () => {
@@ -695,7 +703,7 @@ function findingList(items, extra = () => null, cls = () => "") {
 				"li",
 				{ class: `${f.kind} ${cls(f)}`.trim() },
 				h("div", { class: "title" }, f.title),
-				h("div", {}, f.message),
+				cls(f) === "solved" ? null : h("div", {}, f.message),
 				extra(f),
 				h("div", { class: "cite" }, `Firmware: ${f.cite}${f.technical ? `. ${f.technical}` : ""}`),
 			),
@@ -862,7 +870,8 @@ function citeToggle() {
 
 // What step 3 has made: the zip (one at a time) and every write, each with the choice of fixes it was made with.
 let results = { zip: null, writes: [] }; // zip: {key, song}; writes: [{key, song, files}]
-let writtenSongs = new Set(); // lower-case song paths written this session, so the next name is really free
+let usedSongs = new Set(); // lower-case song paths this session wrote or zipped, so the next name is really free
+let busy = false; // a zip is being built or a write is running: the fixes can't change meanwhile
 
 /** "zip" or "write" when the latest result matches the current choice of fixes. */
 function currentResult() {
@@ -875,8 +884,13 @@ function currentResult() {
 
 /** The name the next optimized song gets (the planner's rule), as a title. */
 function nextSongTitle() {
-	const taken = new Set([...pkg.paths.map((p) => p.toLowerCase()), ...writtenSongs]);
+	const taken = new Set([...pkg.paths.map((p) => p.toLowerCase()), ...usedSongs]);
 	return songTitle(optSongName(analysis.songPath, pkg.device ? taken : new Set()));
+}
+
+function setBusy(on) {
+	busy = on;
+	renderApply();
 }
 
 function renderApply() {
@@ -903,17 +917,25 @@ function renderApply() {
 
 	const w = $("write-device");
 	w.hidden = !pkg.device;
-	w.disabled = !n || writeCurrent;
+	w.disabled = busy || !n || writeCurrent;
 	w.textContent = results.writes.length ? "Write a new version…" : "Write to the Deluge…";
 	w.classList.toggle("primary", !w.disabled);
 	const a = $("apply");
 	a.hidden = zipCurrent;
+	a.disabled = busy;
+	if ($("fixes")) $("fixes").disabled = busy;
 	a.textContent = pkg.device ? "Download a zip instead" : results.zip ? "Make the zip again" : "Make the optimized zip";
 	a.classList.toggle("primary", !pkg.device);
 	$("apply-row").hidden = a.hidden && w.hidden;
 
 	$("result").hidden = !results.zip;
 	$("result-stale").hidden = !results.zip || zipCurrent;
+	$("download").classList.toggle("primary", zipCurrent);
+	if (results.zip)
+		$("download").textContent = `${zipCurrent ? "Download" : "Download the earlier zip"} “${results.zip.song}” (${results.zip.size})`;
+	$("zip-new-only").hidden = !results.zip?.newOnly;
+	$("usb-tip").hidden = !!pkg.device;
+	$("device-stale").hidden = !lastWrite || writeCurrent;
 	$("device-result").hidden = !results.writes.length;
 	if (lastWrite) {
 		$("device-song").textContent = lastWrite.song;
@@ -931,7 +953,10 @@ function leftOverText() {
 	const parts = [];
 	if (missing) parts.push(`${plural(missing, "sample")} missing`);
 	if (stuck + unticked) parts.push(`${plural(stuck + unticked, "sample")} the Deluge can't play`);
-	return parts.length ? `Still to sort out on the Deluge: ${joinAnd(parts)} (see Problems above). Those sounds stay silent until then.` : "";
+	const n = missing + stuck + unticked;
+	return parts.length
+		? `Still to sort out on the Deluge: ${joinAnd(parts)} (see Problems above). ${n === 1 ? "That sound stays" : "Those sounds stay"} silent until then.`
+		: "";
 }
 
 /** buildOptimized with progress; over USB the status shows the bytes read. */
@@ -946,6 +971,7 @@ async function optimize(opts = {}) {
 	const stop = pkg.onBytes?.(() => last && show(last));
 	try {
 		return await buildOptimized(pkg, analysis, findings, selected, {
+			reserved: pkg.device ? usedSongs : new Set(),
 			...opts,
 			onProgress: (p) => {
 				progress($("apply-progress"), p.file ? p : null);
@@ -958,10 +984,11 @@ async function optimize(opts = {}) {
 }
 
 $("apply").addEventListener("click", async () => {
-	$("apply").disabled = $("write-device").disabled = true;
+	setBusy(true);
 	const key = choiceKey();
 	try {
-		const out = await optimize();
+		// from the Deluge, the unchanged samples are on its card already: the zip holds only the new files
+		const out = await optimize({ includeUnchanged: !pkg.device });
 		$("apply-status").textContent = "Packing the zip…";
 		await new Promise((r) => setTimeout(r, 0));
 		const zip = writeZip(out.entries);
@@ -972,12 +999,14 @@ $("apply").addEventListener("click", async () => {
 		a.href = downloadUrl;
 		a.download = `${name}.zip`;
 		a.textContent = `Download “${name}” (${size(zip.length)})`;
+		const zipSize = size(zip.length);
 		$("result-song").textContent = name;
 		$("notes").textContent = out.notes;
 		const converted = out.changes.filter((c) => c.from !== c.to).length;
 		$("apply-status").textContent = `Done: ${plural(converted, "sample")} converted.`;
-		results.zip = { key, song: name };
-		renderApply();
+		results.zip = { key, song: name, newOnly: !!pkg.device, size: zipSize };
+		if (pkg.device) usedSongs.add(out.songName.toLowerCase());
+		setBusy(false);
 		renderVerdict();
 		a.focus();
 	} catch (e) {
@@ -985,8 +1014,7 @@ $("apply").addEventListener("click", async () => {
 		$("apply-status").textContent = `Something went wrong: ${e.message}`;
 	} finally {
 		progress($("apply-progress"), null);
-		$("apply").disabled = false;
-		renderApply();
+		setBusy(false);
 	}
 });
 
@@ -1019,7 +1047,7 @@ function confirmWrite(plan) {
 }
 
 $("write-device").addEventListener("click", async () => {
-	$("write-device").disabled = $("apply").disabled = true;
+	setBusy(true);
 	const key = choiceKey();
 	let focusTo = null;
 	try {
@@ -1049,7 +1077,7 @@ $("write-device").addEventListener("click", async () => {
 		const bytes = plan.files.reduce((n, f) => n + f.data.length, 0);
 		detailApply("");
 		$("apply-status").textContent = `Wrote ${plural(written.length, "file")} (${size(bytes)}) in ${secsTaken.toFixed(1)} s.`;
-		writtenSongs.add(out.songName.toLowerCase());
+		usedSongs.add(out.songName.toLowerCase());
 		results.writes.push({ key, song: songTitle(out.songName), files: written });
 		// the new song can be checked too
 		const sel = $("song-select");
@@ -1069,8 +1097,7 @@ $("write-device").addEventListener("click", async () => {
 	} finally {
 		progress($("apply-progress"), null);
 		detailApply("");
-		$("apply").disabled = false;
-		renderApply();
+		setBusy(false);
 		// the dialog hands focus back to the button, which was disabled meanwhile: put it somewhere useful
 		(focusTo?.disabled ? $("apply-note") : focusTo)?.focus();
 	}
@@ -1083,7 +1110,7 @@ function reset() {
 	findings = [];
 	selected = new Set();
 	results = { zip: null, writes: [] };
-	writtenSongs = new Set();
+	usedSongs = new Set();
 	$("song-pick").hidden = true;
 	$("step-report").hidden = true;
 	$("step-apply").hidden = true;
