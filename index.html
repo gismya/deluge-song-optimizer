@@ -342,6 +342,37 @@
 			#device-done:focus {
 				outline: none;
 			}
+			.table-wrap:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			ul.findings .tag {
+				display: inline-block;
+				margin-top: 0.4rem;
+			}
+			ul.findings > li.solved {
+				opacity: 0.7;
+			}
+			.causes-title {
+				margin: 0.6rem 0 0.1rem;
+				font-weight: 600;
+			}
+			ul.causes .tag {
+				margin-left: 0.3rem;
+			}
+			.verdict .size-change {
+				white-space: normal;
+			}
+			.stats {
+				margin-top: 0.5rem;
+			}
+			.cite-toggle input {
+				flex: none;
+			}
+			#result h3,
+			#device-result h3 {
+				margin-top: 1.25rem;
+			}
 			p:empty {
 				display: none;
 			}
@@ -639,7 +670,7 @@
 						<div class="row">
 							<button type="button" id="pick-device">Connect to the Deluge</button>
 						</div>
-						<p class="muted">Works in Chrome, Edge or Opera on a computer. Not in Safari.</p>
+						<p class="muted">Needs community firmware 1.2 or later on the Deluge, and Chrome, Edge or Opera on a computer (not Safari).</p>
 					</div>
 				</div>
 				<div id="port-pick" hidden>
@@ -662,23 +693,30 @@
 			</div>
 			<p id="status" role="status" aria-live="polite"></p>
 			<progress id="progress" aria-label="Progress" hidden></progress>
+			<p id="progress-detail" class="muted"></p>
 		</section>
 
 		<section class="step" id="step-report" aria-labelledby="h-report" hidden>
-			<h2 id="h-report" tabindex="-1"><span class="num" aria-hidden="true">2</span>What we found</h2>
+			<h2 id="h-report" tabindex="-1"><span class="num" aria-hidden="true">2</span><span>What we found<span id="h-report-song"></span></span></h2>
 			<div id="report"></div>
 		</section>
 
 		<section class="step" id="step-apply" aria-labelledby="h-apply" hidden>
 			<h2 id="h-apply" tabindex="-1"><span class="num" aria-hidden="true">3</span>Get the lighter song</h2>
 			<p id="apply-note"></p>
-			<div class="row">
+			<div class="row" id="apply-row">
 				<button type="button" id="write-device" class="primary big" hidden>Write to the Deluge…</button>
 				<button type="button" id="apply" class="primary big">Make the optimized zip</button>
 			</div>
 			<p id="apply-status" role="status" aria-live="polite"></p>
 			<progress id="apply-progress" aria-label="Progress" hidden></progress>
+			<p id="apply-detail" class="muted"></p>
+			<p id="apply-left" class="bad"></p>
 			<div id="result" hidden>
+				<h3>Your zip</h3>
+				<p id="result-stale" class="callout" hidden>
+					This zip has your earlier choice of fixes. Make it again to include your changes.
+				</p>
 				<div class="row">
 					<a id="download" class="button primary big" download>Download</a>
 				</div>
@@ -692,22 +730,22 @@
 					<li>On the Deluge, load the song <b id="result-song"></b>.</li>
 				</ol>
 				<p class="callout">
-					<b>On a Mac:</b> if Finder asks about a folder that's already on the card, hold Option and choose
+					<b>On a Mac:</b> hold Option while you drag a folder onto one that's already on the card, then choose
 					<b>Merge</b>. Never choose <b>Replace</b>: it deletes the card's folder and everything in it. Connecting the
 					Deluge over USB avoids this step.
 				</p>
-				<p id="result-left" class="bad"></p>
 				<details class="notes">
 					<summary>What changed</summary>
 					<pre id="notes"></pre>
 				</details>
 			</div>
 			<div id="device-result" hidden>
+				<h3>On the Deluge</h3>
 				<div class="done" tabindex="-1" id="device-done">
 					<p class="headline">Written to the Deluge</p>
 					<p>On the Deluge, press LOAD and pick the song <b id="device-song"></b>. The original song and samples are as they were.</p>
+					<p id="device-history" class="muted"></p>
 				</div>
-				<p id="device-left" class="bad"></p>
 				<details class="notes">
 					<summary>Files written</summary>
 					<ul id="device-files"></ul>

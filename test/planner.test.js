@@ -39,7 +39,8 @@ test("optName names a converted file after its content: _OPT_<crc32>, then _2...
 	const b = new Uint8Array([1, 2, 4]);
 	const tag = (d) => crc32(d).toString(16).toUpperCase().padStart(8, "0");
 	assert.equal(optName("SAMPLES/A/Snare.wav", a), `SAMPLES/A/Snare_OPT_${tag(a)}.wav`);
-	assert.equal(optName("SAMPLES/A/pad.aif", a), `SAMPLES/A/pad_OPT_${tag(a)}.WAV`);
+	assert.equal(optName("SAMPLES/A/pad.aif", a), `SAMPLES/A/pad_OPT_${tag(a)}.wav`, "an AIFF keeps its extension's case");
+	assert.equal(optName("SAMPLES/A/PAD.AIFF", a), `SAMPLES/A/PAD_OPT_${tag(a)}.WAV`);
 	assert.equal(optName("noext", a), `noext_OPT_${tag(a)}.WAV`);
 	assert.equal(optName("SAMPLES/A/kick.wav", a, 2), `SAMPLES/A/kick_OPT_${tag(a)}_2.wav`);
 	assert.equal(optName("SAMPLES/A/kick.wav", a), optName("SAMPLES/A/kick.wav", a), "same audio, same name");
@@ -139,6 +140,7 @@ test("the notes don't promise what a zip can't check, and say a converted name m
 	assert.match(notes, /named after (its|their) content/);
 	assert.match(notes, /S OPT\.XML/);
 	assert.match(notes, /Merge/, "warns that Finder's Replace would delete the card's folder");
+	assert.match(notes, /Option while you drag/, "Finder offers Merge only when Option is held during the drag");
 	assert.match(notes, /stereo → mono/);
 	assert.doesNotMatch(notes, /PCM|\(LEFT\)|\(MIX\)|\d{5} Hz/, "plain words, no converter jargon");
 });
