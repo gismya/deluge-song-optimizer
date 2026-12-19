@@ -73,7 +73,7 @@ test("end to end on the fake card: analyze -> optimize -> write back; the card g
 	const findings = runRules(a);
 	const shared = findings.filter((f) => f.rule === "A-shared");
 	assert.equal(shared.length, 1);
-	assert.match(shared[0].message, /KICK\.WAV is also used by OTHER\.XML/);
+	assert.match(shared[0].message, /KICK\.WAV is also used by OTHER\./);
 
 	const selected = selectDefaults(findings);
 	const readBefore = pkg.stats.bytes;
