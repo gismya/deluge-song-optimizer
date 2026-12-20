@@ -92,3 +92,15 @@ test("envelope knobs reach the lookup at a quarter scale (the patcher's 2^30 ran
 	assert.ok(Math.abs(releaseSamples(1275068416) / 44100 - 7.3) < 0.1, "knob ~40 is about 7 s, not the 27 s maximum");
 	assert.ok(Math.abs(decaySamples(-1889785613) / 44100 - 0.34) < 0.01);
 });
+
+test("estimateVoices: a track plays one clip at a time, so a section counts a sound's busiest clip, not the sum", () => {
+	const clip = (rows) => `<instrumentClip instrumentPresetName="PAD" length="96" section="0"><noteRows>${rows}</noteRows></instrumentClip>`;
+	const row = '<noteRow y="60" noteData="0x00000000000000604014"/>'; // one note held the whole loop
+	const song = `<song timePerTimerTick="100" timerTickFraction="0">
+	<instruments><sound presetName="PAD" polyphonic="poly"><osc1 type="saw"/></sound></instruments>
+	<sessionClips>${clip(row)}${clip(row + row.replace('y="60"', 'y="64"'))}</sessionClips>
+</song>`;
+	const scan = scanSong(song);
+	const est = estimateVoices({ scan, sounds: scan.sounds, audioClips: [], refs: [], files: new Map() });
+	assert.ok(Math.abs(est.busiest.avg - 2) < 0.1, `the two-note clip alone (plus its short release), not 1 + 2 (got ${est.busiest.avg})`);
+});

@@ -273,3 +273,23 @@ test("what moves a sample's pitch, read from the sound and from the clips that p
 	assert.deepEqual(by("TOM").pitchMovers, ["envelope 2"], "drumIndex counts the kit's non-sound rows too");
 	assert.deepEqual(by("HAT").pitchMovers, [], "linear interpolation already");
 });
+
+test("reverb senders: sounds a clip plays, kits, audio clips and clip params; not silent sounds or a send of 0", () => {
+	const note = "0x" + "00000000" + "00000018" + "40" + "14"; // pos 0, length 24, velocity, probability
+	const s = scanSong(`<?xml version="1.0" encoding="UTF-8"?>
+<song>
+	<instruments>
+		<sound presetName="WET"><osc1 type="saw"/><defaultParams reverbAmount="0x00000000"/></sound>
+		<sound presetName="UNPLAYED"><osc1 type="saw"/><defaultParams reverbAmount="0x00000000"/></sound>
+		<sound presetName="DRY"><osc1 type="saw"/><defaultParams reverbAmount="0x80000000"/></sound>
+		<sound presetName="AUTOMATED"><osc1 type="saw"/></sound>
+	</instruments>
+	<sessionClips>
+		<instrumentClip instrumentPresetName="WET"><noteRows><noteRow y="60" noteData="${note}"/></noteRows></instrumentClip>
+		<instrumentClip instrumentPresetName="DRY"><noteRows><noteRow y="60" noteData="${note}"/></noteRows></instrumentClip>
+		<instrumentClip instrumentPresetName="AUTOMATED"><soundParams reverbAmount="0x80000000:0x00000000"/><noteRows/></instrumentClip>
+		<audioClip trackName="VOX" filePath="SAMPLES/vox.wav"><params reverbAmount="0x10000000"/></audioClip>
+	</sessionClips>
+</song>`);
+	assert.deepEqual(s.reverbSenders.sort(), ["AUTOMATED", "VOX", "WET"]);
+});

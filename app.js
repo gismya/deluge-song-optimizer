@@ -4,6 +4,7 @@ import { readZip, writeZip } from "./lib/zip.js";
 import { packageFromFiles, packageFromDevice } from "./lib/package.js";
 import { analyze, otherSongUsers } from "./lib/analyze.js";
 import { runRules } from "./lib/rules.js";
+import { estimateVoices } from "./lib/load.js";
 import { buildOptimized, optSongName } from "./lib/planner.js";
 import { SysexFs } from "./lib/sysexfs.js";
 import { writePlan, writeToDevice, touchedFolders } from "./lib/writeback.js";
@@ -465,7 +466,7 @@ function renderReport() {
 }
 
 // Heaviest first: what costs every voice, then what costs per sound, then housekeeping.
-const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-pitch-moves", "A-dx7", "A-grain", "A-drive", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"];
+const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-pitch-moves", "A-dx7", "A-grain", "A-drive", "A-reverb", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"];
 /** Advice a ticked fix already takes care of. */
 const solved = (f) => f.rule === "A-clip-stretch" && selected.has(`F-rate:${f.file}`);
 const stereoStill = (f) => f.stereoFile && !fixFindings().some((x) => x.file === f.stereoFile && x.rule.startsWith("F-mono") && selected.has(x.id));
@@ -483,6 +484,30 @@ function adviceGroups() {
 }
 const openSettings = () => adviceGroups().filter((g) => !g.items.every(solved)).length;
 
+// How many voices each sound plays, estimated from the song's notes (lib/load.js). It matched the Deluge's own count on
+// real songs; what one voice costs varies too much by sound to rank by it yet, so the page shows counts, not labels.
+function voices() {
+	if (!analysis) return null;
+	if (analysis.voices === undefined) {
+		try {
+			analysis.voices = estimateVoices(analysis);
+		} catch (e) {
+			console.error(e);
+			analysis.voices = null;
+		}
+	}
+	return analysis.voices;
+}
+const voiceCount = (v) => (v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
+function voicesOf(f) {
+	const s = f.sound != null && voices()?.sounds.find((x) => x.index === f.sound);
+	if (!s) return null;
+	if (!s.playing || !s.peak) return "no notes in any clip";
+	if (s.avg < 0.95) return `plays now and then, up to ${s.peak} ${s.peak === 1 ? "voice" : "voices"} at once`;
+	if (Math.round(s.avg) >= s.peak) return `${s.peak} ${s.peak === 1 ? "voice" : "voices"} at once, all the time`;
+	return `about ${voiceCount(s.avg)} voices at a time, up to ${s.peak}`;
+}
+
 const SHOW_CASES = 8; // a longer list folds the rest into "and N more"
 
 function renderAdvice() {
@@ -497,6 +522,7 @@ function renderAdvice() {
 			{ class: solved(f) ? "solved" : null },
 			h("span", { class: "subject" }, f.subject),
 			f.detail ? h("span", { class: "muted" }, `: ${f.detail}`) : null,
+			voicesOf(f) ? h("span", { class: "muted" }, ` · ${voicesOf(f)}`) : null,
 			stereoStill(f) ? h("span", { class: "muted" }, " (stereo sample: twice the work again, see the stereo fixes above)") : null,
 			solved(f) ? [" ", solvedTag()] : null,
 		);
@@ -567,6 +593,9 @@ function measureOnDeluge() {
 				". ",
 				h("b", {}, "MAX"),
 				" is the most voices that played at once since you opened it.",
+				voices()?.busiest?.avg
+					? ` From its notes, this song's busiest section plays about ${voiceCount(voices().busiest.avg)} voices at a time, so expect a number near that.`
+					: null,
 			),
 		),
 		h(
