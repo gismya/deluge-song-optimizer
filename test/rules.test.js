@@ -92,6 +92,7 @@ test("kit rows with no notes: one line per kit, only for kits some clip plays", 
 	const empty = { section: 0, length: 96, rows: [{ length: null, muted: true, notes: [] }] };
 	const kitA = {};
 	const kitB = {};
+	const kitC = {};
 	const row = (name, kitNode, kitName, clips) => sound(name, { inKit: true, kitNode, kitName, clips });
 	const findings = runRules(
 		analysis([
@@ -99,12 +100,17 @@ test("kit rows with no notes: one line per kit, only for kits some clip plays", 
 			row("CLAP", kitA, "808", [empty]),
 			row("COWB", kitA, "808", []),
 			row("HAT", kitB, "UNMATCHED", []),
+			row("RIDE", kitC, "SILENT", [empty]),
+			row("CRASH", kitC, "SILENT", [empty]),
 			sound("PAD", { clips: [] }),
 		]),
 	);
 	assert.deepEqual(
 		findings.filter((f) => f.rule === "A-unused-rows").map((f) => [f.subject, f.detail]),
-		[["808", "2 of 3 rows: CLAP, COWB"]],
+		[
+			["808", "2 of 3 rows: CLAP, COWB"],
+			["SILENT", "none of its 2 rows has notes"],
+		],
 		"an empty or missing row in a played kit; a kit no clip matched, and synths, are left alone",
 	);
 });
