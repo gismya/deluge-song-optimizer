@@ -86,3 +86,25 @@ test("samples with moving pitch: one card, the sounds and what moves them", () =
 	assert.match(moving[0].why, /INTERPOLATION/);
 	assert.match(moving[0].why, /LINEAR/);
 });
+
+test("kit rows with no notes: one line per kit, only for kits some clip plays", () => {
+	const played = { section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] };
+	const empty = { section: 0, length: 96, rows: [{ length: null, muted: true, notes: [] }] };
+	const kitA = {};
+	const kitB = {};
+	const row = (name, kitNode, kitName, clips) => sound(name, { inKit: true, kitNode, kitName, clips });
+	const findings = runRules(
+		analysis([
+			row("KICK", kitA, "808", [played]),
+			row("CLAP", kitA, "808", [empty]),
+			row("COWB", kitA, "808", []),
+			row("HAT", kitB, "UNMATCHED", []),
+			sound("PAD", { clips: [] }),
+		]),
+	);
+	assert.deepEqual(
+		findings.filter((f) => f.rule === "A-unused-rows").map((f) => [f.subject, f.detail]),
+		[["808", "2 of 3 rows: CLAP, COWB"]],
+		"an empty or missing row in a played kit; a kit no clip matched, and synths, are left alone",
+	);
+});

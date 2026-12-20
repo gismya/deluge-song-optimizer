@@ -465,7 +465,7 @@ function renderReport() {
 }
 
 // Heaviest first: what costs every voice, then what costs per sound, then housekeeping.
-const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-pitch-moves", "A-dx7", "A-grain", "A-drive", "A-many-sounds", "A-priority", "A-shared"];
+const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-pitch-moves", "A-dx7", "A-grain", "A-drive", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"];
 /** Advice a ticked fix already takes care of. */
 const solved = (f) => f.rule === "A-clip-stretch" && selected.has(`F-rate:${f.file}`);
 const stereoStill = (f) => f.stereoFile && !fixFindings().some((x) => x.file === f.stereoFile && x.rule.startsWith("F-mono") && selected.has(x.id));
