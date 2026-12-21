@@ -30,3 +30,16 @@ test("the example song has notes the voice estimate counts", async () => {
 	assert.ok(v.busiest.avg > 5, `busiest ${v.busiest.avg}`);
 	assert.equal(v.sounds.find((s) => s.name === "PAD & CO").peak, 8);
 });
+
+test("replacing samples: WAVs keep their names, an AIFF still gets a new .wav name", async () => {
+	const { buildOptimized } = await import("../lib/planner.js");
+	const pkg = packageFromFiles(exampleFiles().map((f) => ({ name: f.name, size: f.data.length, read: async () => f.data })));
+	const a = await analyze(pkg, pkg.songs[0]);
+	const findings = runRules(a);
+	const selected = new Set(findings.filter((f) => f.defaultOn).map((f) => f.id));
+	const out = await buildOptimized(pkg, a, findings, selected, { replaceSamples: true });
+	const names = out.entries.filter((e) => e.kind === "converted").map((e) => e.name);
+	assert.ok(names.includes("SAMPLES/DEMO/Hat float.wav"), names.join());
+	assert.ok(names.some((n) => /^SAMPLES\/DEMO\/Pad R&B_OPT_[0-9A-F]{8}\.wav$/.test(n)), names.join());
+	assert.equal(out.songName, "SONGS/DEMO OPT.XML", "the song is only replaced when asked");
+});

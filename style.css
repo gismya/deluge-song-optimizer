@@ -668,6 +668,37 @@ ul.settings .cases {
 	margin: 0.4rem 0;
 }
 
+.site-footer {
+	margin-top: 2rem;
+	font-size: 0.85rem;
+	color: var(--muted);
+}
+details.replace {
+	margin: 0.75rem 0;
+}
+details.replace.on > summary {
+	color: var(--warn);
+}
+.replace-option {
+	display: flex;
+	gap: 0.5rem;
+	align-items: flex-start;
+	margin: 0.5rem 0;
+}
+.replace-option input {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	margin: 0.15rem 0 0;
+	flex: none;
+}
+#replace-warnings {
+	margin: 0.5rem 0 0;
+	padding-left: 1.25rem;
+}
+#replace-warnings:empty {
+	display: none;
+}
+
 /* help.html */
 .help-link {
 	font-size: 0.9rem;

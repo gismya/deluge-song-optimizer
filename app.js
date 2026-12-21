@@ -146,6 +146,7 @@ $("try-example").addEventListener("click", () =>
 		{ kind: "Opened", name: "the example song (made up, with generated samples)" },
 	),
 );
+for (const id of ["replace-song", "replace-samples"]) $(id).addEventListener("change", () => analysis && choiceChanged());
 $("pick-zip-btn").addEventListener("click", () => $("pick-zip").click());
 $("pick-folder-btn").addEventListener("click", () => $("pick-folder").click());
 
@@ -354,6 +355,9 @@ function phaseMeter() {
 const detail = (text) => ($("progress-detail").textContent = text);
 
 async function checkSong(songPath) {
+	originalsReplaced = false;
+	$("replace-song").checked = $("replace-samples").checked = false; // a choice for one song only
+	$("replace-options").open = false;
 	status(`Checking ${songTitle(songPath)}…`);
 	detail("");
 	$("step-report").hidden = $("step-apply").hidden = true;
@@ -410,7 +414,13 @@ const fixFindings = () => findings.filter((f) => f.kind === "fix");
 const tickedFor = (path) => fixFindings().filter((x) => x.file === path && selected.has(x.id));
 
 /** The current choice of fixes, to tell whether a result was made with it. */
-const choiceKey = () => [...selected].sort().join("\n");
+// After a write that replaced originals, what this page read is out of date: another version would convert files that
+// are converted already. Step 3 waits until the song is checked again (reset() clears this).
+let originalsReplaced = false;
+
+// The experimental "replace the originals" choice (step 3): off unless the musician ticks it, for each song checked.
+const replaceChoice = () => ({ replaceSong: $("replace-song").checked, replaceSamples: $("replace-samples").checked });
+const choiceKey = () => [...selected].sort().join("\n") + `\nreplace:${+$("replace-song").checked}${+$("replace-samples").checked}`;
 
 /** Roughly how big a file comes out with its ticked fixes (the planner's rules: convertFile in planner.js). */
 function estimateSize(f) {
@@ -989,6 +999,7 @@ function currentResult() {
 
 /** The name the next optimized song gets (the planner's rule), as a title. */
 function nextSongTitle() {
+	if ($("replace-song").checked) return songTitle(analysis.songPath);
 	const taken = new Set([...pkg.paths.map((p) => p.toLowerCase()), ...usedSongs]);
 	return songTitle(optSongName(analysis.songPath, pkg.device ? taken : new Set()));
 }
@@ -1025,16 +1036,23 @@ function renderApply() {
 		note = n
 			? `${ticked} You get a zip with a new song, ${next}, and the samples it uses. Your original song stays as it is.`
 			: "No fixes are ticked. You can still make the zip: it packs the song and its samples together.";
+	const { replaceSong, replaceSamples } = replaceChoice();
+	if (n && (replaceSong || replaceSamples) && !writeCurrent)
+		note = `${ticked} ${pkg.device ? "Writing replaces" : "The zip's files replace, once copied to the card,"} ${joinAnd(
+			[replaceSong && `the song ${next}`, replaceSamples && "the original samples it converts"].filter(Boolean),
+		)}. Experimental: back up your card first.`;
+	if (originalsReplaced) note = "That write replaced originals on the card, so what this page read is out of date. Check the song again (step 1) before you make another version.";
 	$("apply-note").textContent = note;
+	renderReplace();
 
 	const w = $("write-device");
 	w.hidden = !pkg.device;
-	w.disabled = busy || !n || writeCurrent;
+	w.disabled = busy || !n || writeCurrent || originalsReplaced;
 	w.textContent = results.writes.length ? "Write a new version…" : "Write to the Deluge…";
 	w.classList.toggle("primary", !w.disabled);
 	const a = $("apply");
 	a.hidden = zipCurrent;
-	a.disabled = busy || (pkg.device && !n); // from the card, a zip without fixes would only copy the song
+	a.disabled = busy || (pkg.device && !n) || originalsReplaced; // from the card, a zip without fixes would only copy the song
 	if ($("fixes")) $("fixes").disabled = busy;
 	a.textContent = pkg.device ? "Download a zip instead" : results.zip ? "Make the zip again" : "Make the optimized zip";
 	a.classList.toggle("primary", !pkg.device);
@@ -1051,6 +1069,9 @@ function renderApply() {
 	$("device-result").hidden = !results.writes.length;
 	if (lastWrite) {
 		$("device-song").textContent = lastWrite.song;
+		$("device-originals").textContent = lastWrite.replaced
+			? `It replaced ${plural(lastWrite.replaced, "original file")}, as you chose.`
+			: "The original song and samples are as they were.";
 		$("device-history").textContent =
 			results.writes.length > 1 ? `Written so far: ${joinAnd(results.writes.map((x) => `“${x.song}”`))}. The latest is ${lastWrite.song}.` : "";
 		$("device-files").replaceChildren(...lastWrite.files.map((p) => h("li", {}, h("code", {}, p))));
@@ -1059,6 +1080,32 @@ function renderApply() {
 	const latest = [results.zip, results.writes.at(-1)].filter(Boolean).sort((x, y) => y.at - x.at)[0];
 	$("apply-left").textContent = latest?.left ?? "";
 	$("another-song").hidden = !(pkg.songs.length > 1);
+}
+
+/** The experimental replace options' names and warnings, as of the current ticks. */
+function renderReplace() {
+	$("replace-song-name").textContent = songTitle(analysis.songPath);
+	const { replaceSong, replaceSamples } = replaceChoice();
+	const warn = [];
+	if (replaceSamples) {
+		const ticked = fixFindings().filter((f) => selected.has(f.id) && /\.wav$/i.test(f.file));
+		const resampled = [...new Set(ticked.filter((f) => f.rule === "F-rate").map((f) => f.file))];
+		const changed = [...new Set(ticked.filter((f) => f.changesSound).map((f) => f.file))];
+		warn.push("Every song, kit and synth that uses a replaced sample gets the converted one.");
+		if (resampled.length)
+			warn.push(
+				`${plural(resampled.length, "sample")} also ${resampled.length === 1 ? "gets" : "get"} a new sample rate: everywhere but in this song, ${resampled.length === 1 ? "its" : "their"} start, end and loop points will be off.${
+					replaceSong ? "" : " That includes your original song: replace it too, or use the new one."
+				}`,
+			);
+		if (changed.length) warn.push(`${plural(changed.length, "ticked fix", "ticked fixes")} change${changed.length === 1 ? "s" : ""} the sound, for everything that uses ${changed.length === 1 ? "that sample" : "those samples"}.`);
+		const others = new Set(ticked.flatMap((f) => [...(analysis.otherUsers?.get(f.file) || [])]));
+		if (others.size) warn.push(`Other songs that use them: ${joinAnd([...others].map(songTitle))}.`);
+		else if (pkg.device && !analysis.otherUsers) warn.push("“Check the other songs” above shows which other songs use them.");
+	}
+	if (replaceSong && pkg.device) warn.push("Load another song on the Deluge before you write: replacing the song that's loaded can confuse it.");
+	$("replace-warnings").replaceChildren(...warn.map((w) => h("li", {}, w)));
+	$("replace-options").classList.toggle("on", replaceSong || replaceSamples);
 }
 
 /** "Still to sort out: …" for step 3's result, or nothing. */
@@ -1086,6 +1133,7 @@ async function optimize(opts = {}) {
 	try {
 		return await buildOptimized(pkg, analysis, findings, selected, {
 			reserved: pkg.device ? usedSongs : new Set(),
+			...replaceChoice(),
 			...opts,
 			onProgress: (p) => {
 				progress($("apply-progress"), p.file ? p : null);
@@ -1137,8 +1185,12 @@ $("apply").addEventListener("click", async () => {
 function confirmWrite(plan) {
 	const total = plan.files.reduce((n, f) => n + f.data.length, 0);
 	const r = rateOf(pkg.stats);
+	const replacing = plan.files.filter((f) => f.replace).length;
+	$("confirm-intro").textContent = replacing
+		? `These files go on its card. ${plural(replacing, "file")} marked “replaces the original” ${replacing === 1 ? "replaces" : "replace"} what's there: experimental, and it can't be undone.`
+		: "These new files go on its card. Nothing already there is replaced or changed:";
 	$("confirm-files").replaceChildren(
-		...plan.files.map((f) => h("li", {}, h("code", {}, f.path), ` (${size(f.data.length)})`)),
+		...plan.files.map((f) => h("li", {}, h("code", {}, f.path), ` (${size(f.data.length)})`, f.replace ? h("b", { class: "warn" }, " replaces the original") : null)),
 		...plan.reused.map((p) => h("li", { class: "muted" }, h("code", {}, p), ": already on the card with the same audio, not written again")),
 	);
 	$("confirm-total").textContent = `${plural(plan.files.length, "file")}, ${size(total)}${r ? `, ${secs(total / r)}` : ""}.`;
@@ -1178,7 +1230,7 @@ $("write-device").addEventListener("click", async () => {
 		}
 		$("device-result").hidden = true; // back (with this write added) when it ends
 		const t0 = performance.now();
-		const { written } = await writeToDevice(device.fs, plan, {
+		const { written, leftovers } = await writeToDevice(device.fs, plan, {
 			onProgress: (p) => {
 				progress($("apply-progress"), { done: p.done, total: p.total });
 				const s = (performance.now() - t0) / 1000;
@@ -1191,9 +1243,13 @@ $("write-device").addEventListener("click", async () => {
 		const secsTaken = (performance.now() - t0) / 1000;
 		const bytes = plan.files.reduce((n, f) => n + f.data.length, 0);
 		detailApply("");
-		$("apply-status").textContent = `Wrote ${plural(written.length, "file")} (${size(bytes)}) in ${secsTaken.toFixed(1)} s.`;
+		$("apply-status").textContent = `Wrote ${plural(written.length, "file")} (${size(bytes)}) in ${secsTaken.toFixed(1)} s.${
+			leftovers.length ? ` Couldn't delete the replaced ${leftovers.length === 1 ? "original" : "originals"} ${joinAnd(leftovers)}: delete ${leftovers.length === 1 ? "it" : "them"} on the card.` : ""
+		}`;
 		usedSongs.add(out.songName.toLowerCase());
-		results.writes.push({ key, song: songTitle(out.songName), files: written, left: leftOverText(), at: performance.now() });
+		const replaced = plan.files.filter((f) => f.replace).length;
+		if (replaced) originalsReplaced = true;
+		results.writes.push({ key, song: songTitle(out.songName), files: written, replaced, left: leftOverText(), at: performance.now() });
 		// the new song can be checked too
 		const sel = $("song-select");
 		if (![...sel.options].some((o) => o.value === out.songName)) {
@@ -1221,6 +1277,9 @@ $("write-device").addEventListener("click", async () => {
 const detailApply = (text) => ($("apply-detail").textContent = text);
 
 function reset() {
+	originalsReplaced = false;
+	$("replace-song").checked = $("replace-samples").checked = false;
+	$("replace-options").open = false;
 	adviceOpen = null;
 	pkg = analysis = null;
 	$("song-go").classList.add("primary");

@@ -78,6 +78,20 @@
 		<section class="step" id="step-apply" aria-labelledby="h-apply" hidden>
 			<h2 id="h-apply" tabindex="-1"><span class="num" aria-hidden="true">3</span>Get the lighter song</h2>
 			<p id="apply-note" tabindex="-1"></p>
+			<details id="replace-options" class="notes replace">
+				<summary>Experimental: replace the originals</summary>
+				<p class="callout">
+					<b>Experimental, and it can't be undone.</b> Back up your card first. By default the lighter song and samples go next
+					to the originals; these replace them instead.
+				</p>
+				<label class="replace-option"><input type="checkbox" id="replace-song" /> <span>Replace the original song, <b id="replace-song-name"></b>, instead of saving a new one</span></label>
+				<label class="replace-option"><input type="checkbox" id="replace-samples" /> <span>Replace the original samples with the converted ones (an AIFF still gets a new .wav name)</span></label>
+				<ul id="replace-warnings" class="warn"></ul>
+			</details>
+			<p class="callout" id="early-warning">
+				<b>Early version:</b> songs made by this page haven't been tried on a real Deluge yet. Back up your card before you
+				copy or write anything to it.
+			</p>
 			<div class="row" id="apply-row">
 				<button type="button" id="write-device" class="primary big" hidden>Write to the Deluge…</button>
 				<button type="button" id="apply" class="primary big">Make the optimized zip</button>
@@ -90,7 +104,7 @@
 				<h3>On the Deluge</h3>
 				<div class="done" tabindex="-1" id="device-done">
 					<p class="headline">Written to the Deluge</p>
-					<p>On the Deluge, press LOAD and pick the song <b id="device-song"></b>. The original song and samples are as they were.</p>
+					<p>On the Deluge, press LOAD and pick the song <b id="device-song"></b>. <span id="device-originals">The original song and samples are as they were.</span></p>
 					<p id="device-history" class="muted"></p>
 					<p id="device-stale" class="warn" hidden>Your choice of fixes has changed since this write.</p>
 				</div>
@@ -137,11 +151,19 @@
 		</section>
 		</main>
 
+		<footer class="site-footer">
+			<p>
+				<b>Early version.</b> Feedback, bugs and ideas are welcome on
+				<a href="https://github.com/gismya/deluge-song-optimizer/issues">GitHub</a>. The code is
+				<a href="https://github.com/gismya/deluge-song-optimizer">open source</a>. Not made by Synthstrom Audible.
+			</p>
+		</footer>
+
 		<dialog id="confirm-write" aria-labelledby="confirm-title">
 			<h1 id="confirm-title">Write the lighter song to the Deluge?</h1>
 			<p class="callout"><b>Stop playback on the Deluge first</b>, and don't load or save on it until this is done.</p>
 			<p id="confirm-playing" class="warn" hidden>The Deluge is sending MIDI clock: it looks like it's still playing.</p>
-			<p>These new files go on its card. Nothing already there is replaced or changed:</p>
+			<p id="confirm-intro">These new files go on its card. Nothing already there is replaced or changed:</p>
 			<ul id="confirm-files"></ul>
 			<p id="confirm-total" class="muted"></p>
 			<form method="dialog">

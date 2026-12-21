@@ -165,3 +165,31 @@ test("write-back never overwrites: a planned name on the card is refused before 
 	assert.equal(dev.get("SONGS/C OPT.XML.TMP2"), null);
 	fs.close();
 });
+
+test("experimental: replace the original song and samples (WAVs keep their names; no .TMP or .OLD left)", async () => {
+	const files = card();
+	const dev = new FakeDeluge(files);
+	const before = dev.snapshot();
+	const fs = new SysexFs(dev.transport(), { timeoutMs: 200 });
+	const pkg = await packageFromDevice(fs);
+	const a = await analyze(pkg, SONG);
+	const findings = runRules(a);
+	const out = await buildOptimized(pkg, a, findings, selectDefaults(findings), { includeUnchanged: false, replaceSong: true, replaceSamples: true });
+	assert.equal(out.songName, SONG, "the song keeps its name");
+	const converted = out.entries.filter((e) => e.kind === "converted");
+	assert.ok(converted.length >= 3 && converted.every((e) => e.replaces === e.name && !/_OPT_/.test(e.name)), converted.map((e) => e.name).join());
+	assert.match(out.notes, /EXPERIMENTAL/);
+
+	const plan = writePlan(pkg, out);
+	assert.ok(plan.files.every((f) => f.replace));
+	const { written, leftovers } = await writeToDevice(fs, plan);
+	assert.deepEqual(leftovers, []);
+	const after = dev.snapshot();
+	assert.deepEqual(Object.keys(after).sort(), Object.keys(before).sort(), "no file added or lost");
+	for (const f of plan.files) assert.deepEqual(after[f.path], f.data, `${f.path} replaced`);
+	for (const p of Object.keys(before)) if (!written.includes(p)) assert.deepEqual(after[p], before[p], `${p} unchanged`);
+	// the replaced song points at the replaced samples under their own names
+	const scan = scanSong(latin1(after[SONG]));
+	for (const r of scan.refs.filter((x) => x.active && x.path)) assert.ok(r.path in after, `${r.path} on the card`);
+	fs.close();
+});

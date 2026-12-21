@@ -150,6 +150,13 @@ collect-media folder (`SONGS/<song>/…`) is written out in full, since the new 
 holds the new song, every sample it uses and `OPTIMIZED.txt`. Other songs and presets keep the originals: a resampled
 file under the old name would break their sample positions.
 
+Experimental, off by default, a choice per song in step 3: "Replace the original song" writes the song under its own
+name, and "Replace the original samples" keeps each converted WAV's name (an AIFF still gets a new `.wav` name). The
+page warns that every song, kit and synth using a replaced sample gets the converted one, and that a resampled one's
+points are moved in this song only. Over USB a replacement is written to a temp file, checked for size, the original
+renamed to `<name>.OLD`, the new file renamed in and the original deleted; a failed rename puts the original back.
+After such a write, step 3 waits until the song is checked again, since what the page read is out of date.
+
 The song XML is never re-serialized: the scanner (`lib/songxml.js`) records each value's byte span and the planner
 splices new values in, so every other byte stays as the firmware wrote it (raw `&`, CP437 names, element or
 attribute form, several top-level elements).
