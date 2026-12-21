@@ -130,7 +130,7 @@ rename) is what drags the write-back's rate down on small files.
 
 ## Tests
 
-    node --test test/
+    node --test "test/*.test.js"
 
 Pure logic only (`lib/` has no DOM). GitHub Actions runs them on every push and pull request. `test/sysexfs.test.js` and `test/device.test.js` cover the
 USB mode against the fake Deluge: packing, framing, chunked reads and writes, the open-file limit, lost replies,
