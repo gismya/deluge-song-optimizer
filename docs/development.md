@@ -22,8 +22,8 @@ Open <http://localhost:8000/>. Build again after a change. Node runs the `.ts` f
   Node both have (timers, `TextEncoder`, the zip inflater's streams), so "`lib/` has no DOM" is checked.
 - `npm test`: the tests (`node --test`).
 - `npm run build`: `tools/build_site.ts` empties `dist/`, compiles `app.ts`, `page/`, `help.ts` and the `lib/`
-  modules they import (`tsconfig.build.json`, no Node types), and copies `index.html`, `help.html`, `style.css` and
-  `_headers` next to them. A new file the pages load as it is goes in its `STATIC` list.
+  modules they import (`tsconfig.build.json`, no Node types), and copies `index.html`, `help.html`, `style.css`,
+  `images/` and `_headers` next to them. A new file the pages load as it is goes in its `STATIC` list.
 - `npm run build:dev`: the same into `dist-dev/`, plus the fake Deluge (below).
 - `npm run format`: [Biome](https://biomejs.dev) formats the code, the CSS, JSON and YAML in place, as `biome.jsonc`
   says: tabs, 200 columns, double quotes, semicolons, trailing commas. The markdown is wrapped by hand at 120 columns.
@@ -297,6 +297,10 @@ The page is a Cloudflare Worker with static assets only: there's no Worker code,
 
 - `wrangler.jsonc` names it and serves `dist/`, which holds only the built site.
 - `_headers` sets a strict Content-Security-Policy plus `Permissions-Policy: midi=(self)`.
+- `images/`: the favicon (`favicon.svg`, a pad grid in the page's accent), the same full-bleed at 180 px
+  (`apple-touch-icon.png`), and the link preview (`og-image.png`, 1200x630: a card with the title beside the example
+  song's report, screenshotted in Chrome). The pages' `og:` and `twitter:` tags point at it by its absolute URL on
+  the site, so a preview shows what's deployed.
 
 HTTPS is what lets Web MIDI with SysEx work. To publish (after `npx wrangler login` to the account), build, then deploy:
 

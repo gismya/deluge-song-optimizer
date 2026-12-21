@@ -10,8 +10,8 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** The files the page loads that aren't compiled: the pages, the style sheet and Cloudflare's headers file. */
-const STATIC = ["index.html", "help.html", "style.css", "_headers"];
+/** The files the page loads that aren't compiled: the pages, the style sheet, the images and Cloudflare's headers file. */
+const STATIC = ["index.html", "help.html", "style.css", "images", "_headers"];
 
 const dev = process.argv.includes("--dev");
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -22,6 +22,6 @@ rmSync(out, { recursive: true, force: true });
 execFileSync(process.execPath, [tsc, "-p", `${root}${dev ? "tsconfig.dev.json" : "tsconfig.build.json"}`], { stdio: "inherit" });
 for (const f of STATIC) {
 	if (!existsSync(`${root}${f}`)) throw new Error(`${f} is missing`);
-	cpSync(`${root}${f}`, `${out}/${f}`);
+	cpSync(`${root}${f}`, `${out}/${f}`, { recursive: true });
 }
 console.log(`${out}: built${dev ? " (dev: with the fake Deluge)" : ""}`);
