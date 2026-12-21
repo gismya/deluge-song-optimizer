@@ -9,9 +9,12 @@
     "build": "node tools/build_site.ts",
     "build:dev": "node tools/build_site.ts --dev",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.lib.json",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node --test \"test/*.test.ts\"",
+    "format": "biome format --write",
+    "lint": "biome lint"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "24.19.4",
     "typescript": "7.0.2"
   }

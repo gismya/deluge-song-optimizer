@@ -117,7 +117,7 @@ test("a converted file is named after its content, steps past a different file o
 		assert.equal(a.files.size, 1, "the two spellings are one file");
 		const findings = runRules(a);
 		const mono = findings.find((f) => f.rule === "F-mono-safe");
-		assert.ok(mono && mono.defaultOn);
+		assert.ok(mono?.defaultOn);
 		return buildOptimized(pkg, a, findings, new Set([mono.id]));
 	};
 	const first = await run({});

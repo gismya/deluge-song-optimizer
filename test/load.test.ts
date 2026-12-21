@@ -21,7 +21,7 @@ test("release times follow the firmware's table: shortest ~6 ms, middle ~2.4 s, 
 
 test("note hex: position and length from every per-note width", () => {
 	const row = (attr: string): XmlNode => must(parseXml(`<noteRow ${attr}/>`).roots[0]);
-	const hex = (pos: number, len: number) => pos.toString(16).padStart(8, "0") + len.toString(16).padStart(8, "0") + "40" + "40" + "14" + "0000" + "00";
+	const hex = (pos: number, len: number) => `${pos.toString(16).padStart(8, "0")}${len.toString(16).padStart(8, "0")}404014000000`;
 	assert.deepEqual(rowNotes(row(`noteDataWithSplitProb="0x${hex(0, 24)}${hex(96, 24)}"`)), [
 		[0, 24],
 		[96, 24],

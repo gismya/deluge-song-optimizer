@@ -119,6 +119,7 @@
 					This zip has your earlier choice of fixes. Make a new zip with the button above to include your changes.
 				</p>
 				<div class="row">
+					<!-- biome-ignore lint/a11y/useValidAnchor: page/download.ts gives it the zip's object URL once there's a zip -->
 					<a id="download" class="button primary big" download>Download</a>
 				</div>
 				<p id="zip-new-only" class="muted" hidden>
@@ -167,8 +168,8 @@
 			<ul id="confirm-files"></ul>
 			<p id="confirm-total" class="muted"></p>
 			<form method="dialog">
-				<button value="cancel" autofocus>Cancel</button>
-				<button value="write" class="primary" id="confirm-go">Write them</button>
+				<button type="submit" value="cancel" autofocus>Cancel</button>
+				<button type="submit" value="write" class="primary" id="confirm-go">Write them</button>
 			</form>
 		</dialog>
 

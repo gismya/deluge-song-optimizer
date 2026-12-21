@@ -19,6 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run build
       # the dev build compiles the fake Deluge without Node types (the type check has them): a Node import there breaks

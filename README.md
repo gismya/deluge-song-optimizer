@@ -69,9 +69,10 @@ The page is TypeScript, built into `dist/`. You need Node 22.18 or later:
     npm run build
     python3 -m http.server -d dist
 
-Open <http://localhost:8000/>. Run the tests with `npm test` and the type check with `npm run typecheck`; they run on
-every push too. To try the USB mode without a Deluge, `npm run build:dev` builds `dist-dev/` with a pretend Deluge in
-it: [docs/development.md](docs/development.md) has the steps.
+Open <http://localhost:8000/>. Run the tests with `npm test`, the type check with `npm run typecheck` and the lint with
+`npm run lint`; they run on every push too. `npm run format` formats the code. To try the USB mode without a Deluge,
+`npm run build:dev` builds `dist-dev/` with a pretend Deluge in it: [docs/development.md](docs/development.md) has
+the steps.
 
 To add a check, add an entry to `lib/rules.ts` (and its id to `RuleId` in `lib/types.ts`). The report and the help
 page both list the checks from there.

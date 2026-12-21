@@ -773,6 +773,7 @@ a {
 }
 
 [hidden] {
+	/* biome-ignore lint/complexity/noImportantStyles: an element the page hides stays hidden whatever display its class sets */
 	display: none !important;
 }
 @media (width < 40rem) {

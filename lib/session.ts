@@ -174,7 +174,7 @@ export function checkSession(
 			changed();
 		},
 
-		key: () => [...selected].sort().join("\n") + `\nreplace:${+replace.replaceSong}${+replace.replaceSamples}`,
+		key: () => `${[...selected].sort().join("\n")}\nreplace:${+replace.replaceSong}${+replace.replaceSamples}`,
 		summary: () => derived().summary,
 		sizeOf: (path: string) => derived().sizes.get(path) ?? 0,
 		songName: () => newSongName(pkg, analysis.songPath, { reserved, replaceSong: replace.replaceSong }),

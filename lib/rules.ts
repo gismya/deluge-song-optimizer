@@ -37,7 +37,6 @@ const list = (names: Iterable<string>): string => {
 	const a = [...names];
 	return a.length <= 3 ? a.join(", ") : `${a.slice(0, 3).join(", ")} and ${a.length - 3} more`;
 };
-const used = (f: AnalysisFile): string => `used by ${list(f.users)}`;
 
 // Files a sample fix may touch: decodable, not a wavetable (resampling or mono-izing breaks a wavetable's cycles,
 // audio_file.cpp:107-119), and in a shape the converter writes (1-2 channels).
@@ -321,7 +320,7 @@ export const RULES: Rule[] = [
 				.flatMap((c) => {
 					const path = a.refs.find((r) => r.owner === "audioClip" && r.path === c.path)?.resolved;
 					const f = path ? a.files.get(path) : undefined;
-					return f && f.info.rate ? [{ c, f }] : [];
+					return f?.info.rate ? [{ c, f }] : [];
 				})
 				.map(({ c, f }) => {
 					const frames = (c.end ?? f.info.frames) - (c.start || 0);
@@ -649,7 +648,7 @@ export const RULES: Rule[] = [
 		why: "Other songs aren't changed: they keep the original files. Check them here too if you want them lighter.",
 		cite: "storage/audio/audio_file_manager.cpp:435-461 (a song loads the files it names; converted files get new names, so other songs keep the originals)",
 		learnMore: {"label": "Collect media: give a song its own copies", "url": "https://delugecommunity.com/guidebook/15-songs-and-files/02-collect-media-function/"},
-		detect: (a, earlier, { otherUsers }) =>
+		detect: (a, _earlier, { otherUsers }) =>
 			otherUsers
 				? convertible(a)
 						.filter((f) => otherUsers.get(f.path)?.size && wouldConvert(f))

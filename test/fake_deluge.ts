@@ -260,7 +260,7 @@ export class FakeDeluge {
 	}
 
 	// ---- handlers ----
-	op_session(msgId: number, args: FakeArgs): void {
+	op_session(_msgId: number, args: FakeArgs): void {
 		let sid = 0;
 		let min = this.sessionCounter;
 		for (let i = 1; i <= 15; i++) {
@@ -319,7 +319,7 @@ export class FakeDeluge {
 	#fopen(s: Slot, path: string, write: number): number {
 		const [dir, name] = this.#split(path);
 		const parent = this.#walk(dir);
-		if (!parent || !parent.isDir) return FR.NO_PATH;
+		if (!parent?.isDir) return FR.NO_PATH;
 		if (!name) return FR.INVALID_NAME;
 		let node = parent.children.get(name.toLowerCase());
 		if (node?.isDir) return FR.NO_FILE;
@@ -415,7 +415,7 @@ export class FakeDeluge {
 		const st = this.dirState;
 		if (offset === 0 || st.name !== path || offset !== st.counter) {
 			const node = this.#walk(path);
-			if (!node || !node.isDir) {
+			if (!node?.isDir) {
 				err = FR.NO_PATH;
 				st.list = null;
 			} else {
@@ -446,7 +446,7 @@ export class FakeDeluge {
 		const parent = this.#walk(dir);
 		let err = FR.OK;
 		const node = parent?.children?.get(name.toLowerCase());
-		if (!parent || !parent.isDir) err = FR.NO_PATH;
+		if (!parent?.isDir) err = FR.NO_PATH;
 		else if (!node) err = FR.NO_FILE;
 		else if (node.isDir && node.children.size) err = FR.DENIED;
 		else parent.children.delete(name.toLowerCase());
@@ -460,7 +460,7 @@ export class FakeDeluge {
 		const [dir, name] = this.#split(path);
 		const parent = this.#walk(dir);
 		let err = FR.OK;
-		if (!parent || !parent.isDir) err = FR.NO_PATH;
+		if (!parent?.isDir) err = FR.NO_PATH;
 		else if (parent.children.has(name.toLowerCase())) err = FR.EXIST;
 		else parent.children.set(name.toLowerCase(), new Node(name, true));
 		this.#note("mkdir", args, err);
@@ -478,7 +478,7 @@ export class FakeDeluge {
 		const node = fp?.children?.get(fn.toLowerCase());
 		let err = FR.OK;
 		if (!fp || !node) err = fp ? FR.NO_FILE : FR.NO_PATH;
-		else if (!tp || !tp.isDir) err = FR.NO_PATH;
+		else if (!tp?.isDir) err = FR.NO_PATH;
 		else if (tp.children.has(tn.toLowerCase())) err = FR.EXIST; // f_rename never replaces
 		else {
 			fp.children.delete(fn.toLowerCase());

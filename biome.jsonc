@@ -1,0 +1,55 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+	"files": {
+		// the firmware-saved song is a fixture, kept byte for byte; npm writes the lock file
+		"includes": ["**", "!package-lock.json", "!test/fixtures"],
+	},
+	"formatter": {
+		"indentStyle": "tab",
+		// tabs show 4 wide: the comments are wrapped at 120 columns that way
+		"indentWidth": 4,
+		// the code's long lines: of the widths tried (120 to 240), 200 changes the fewest lines
+		"lineWidth": 200,
+	},
+	"javascript": {
+		"formatter": { "quoteStyle": "double", "semicolons": "always", "trailingCommas": "all", "arrowParentheses": "always" },
+	},
+	"json": { "formatter": { "trailingCommas": "none" } },
+	// the markdown is wrapped by hand at 120 columns; Biome would only re-pad its tables and list indents
+	"markdown": { "formatter": { "enabled": false } },
+	"css": {
+		"linter": { "enabled": true },
+	},
+	"overrides": [
+		// npm writes package.json with 2 spaces
+		{ "includes": ["package.json"], "formatter": { "indentStyle": "space", "indentWidth": 2 } },
+		// YAML has no tabs
+		{ "includes": ["**/*.yml"], "formatter": { "indentStyle": "space", "indentWidth": 2 } },
+		{ "includes": ["**/*.jsonc"], "json": { "formatter": { "trailingCommas": "all" } } },
+		// the style sheet goes by section (base, then each step); moving a rule above a more specific one to please this
+		// would change which one wins
+		{ "includes": ["**/*.css"], "linter": { "rules": { "style": { "noDescendingSpecificity": "off" } } } },
+	],
+	"assist": { "enabled": false },
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"style": {
+				// `a[i]!` is how the byte and sample loops say "in range" under noUncheckedIndexedAccess (docs/development.md)
+				"noNonNullAssertion": "off",
+			},
+			"complexity": {
+				// `(listeners.add(l), () => listeners.delete(l))`: subscribe and hand back the unsubscribe, in one expression
+				"noCommaOperator": "off",
+			},
+			"suspicious": {
+				// deliberate: `state.x ??= ...` caches, `show((last = p))` keeps what it shows
+				"noAssignInExpressions": "off",
+				// `forEach((cb) => cb(m))`: the callback's return value is ignored on purpose
+				"useIterableCallbackReturn": "off",
+			},
+		},
+	},
+}

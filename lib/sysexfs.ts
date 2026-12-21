@@ -58,7 +58,7 @@ const now = (): number => (typeof performance !== "undefined" ? performance.now(
 const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** "/SONGS/X.XML" from "SONGS/X.XML", "/SONGS/X.XML" or "SONGS\\X.XML". */
-export const devicePath = (p: string): string => "/" + String(p).replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+export const devicePath = (p: string): string => `/${String(p).replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "")}`;
 const parentOf = (p: string): string => {
 	const d = devicePath(p);
 	return d.slice(0, d.lastIndexOf("/")) || "/";
@@ -250,7 +250,7 @@ export class SysexFs implements CardFs {
 
 	/** The entry for a path, or null if it doesn't exist (a listing of its folder; case-insensitive, as FatFS). */
 	async stat(path: string): Promise<DirEntry | null> {
-		let entries;
+		let entries: DirEntry[];
 		try {
 			entries = await this.dir(parentOf(path));
 		} catch (e) {

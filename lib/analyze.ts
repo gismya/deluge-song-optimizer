@@ -23,7 +23,7 @@ export const nextTick = (): Promise<void> => new Promise((r) => setTimeout(r, 0)
 
 /** The collect-media folder for a song: SONGS/X.XML -> SONGS/X/ (audio_file_manager.cpp:456-478). */
 export function collectedFolder(songPath: string): string {
-	return songPath.replace(/\.[^/.]*$/, "") + "/";
+	return `${songPath.replace(/\.[^/.]*$/, "")}/`;
 }
 
 /**

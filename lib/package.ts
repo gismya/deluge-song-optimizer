@@ -20,7 +20,7 @@ function cardRootPrefix(paths: string[]): string {
 			}
 		}
 	}
-	return best ? best + "/" : "";
+	return best ? `${best}/` : "";
 }
 
 /**
@@ -166,14 +166,14 @@ export async function packageFromDevice(fs: CardFs, { scanRefs }: { scanRefs?: (
 		forget: (dir: string) => {
 			const d = clean(dir).toLowerCase();
 			dirs.delete(d);
-			for (const k of [...cache.keys()]) if (k.slice(0, k.lastIndexOf("/") < 0 ? 0 : k.lastIndexOf("/")) === d) cache.delete(k);
+			for (const k of [...cache.keys()]) if (k.slice(0, Math.max(0, k.lastIndexOf("/"))) === d) cache.delete(k);
 		},
 		onBytes: (l: (stats: TransferStats) => void) => (listeners.add(l), () => listeners.delete(l)),
 		/** List the folders songPath's references point into. scanRefs(text) -> [refPath] (analyze.ts passes its own). */
 		async prepare(songPath: string, refsOf = scanRefs) {
 			const song = get(songPath);
 			if (!song || !refsOf) return;
-			const want = new Set([dirOf(songPath) + "/" + baseOf(songPath).replace(/\.[^.]*$/, "")]);
+			const want = new Set([`${dirOf(songPath)}/${baseOf(songPath).replace(/\.[^.]*$/, "")}`]);
 			for (const r of refsOf(await song.read())) want.add(dirOf(clean(r)));
 			for (const d of want) await listDir(d);
 		},

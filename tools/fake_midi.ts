@@ -42,7 +42,7 @@ export async function installFakeMidi(zipUrl: string): Promise<void> {
 		name,
 		open: async () => {},
 		addEventListener: (type: string, cb: Listener) => type === "midimessage" && listeners.add(cb),
-		removeEventListener: (type: string, cb: Listener) => listeners.delete(cb),
+		removeEventListener: (_type: string, cb: Listener) => listeners.delete(cb),
 	};
 	const output = { id: "fake-out", name, open: async () => {}, send: (bytes: ArrayLike<number>) => deluge.receive(Uint8Array.from(bytes)) };
 	// A stand-in for the parts of Web MIDI the page uses (the ports' id, name, open, send and midimessage listeners), not a

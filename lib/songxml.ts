@@ -252,7 +252,7 @@ function soundInfo(s: XmlNode, index: number, clips: SoundClip[] = []): Sound {
 	for (const root of paramRoots)
 		for (const n of walkOwn(root))
 			for (const k of ["decay", "sustain", "release"] as const) {
-				const old = "env1" + k.charAt(0).toUpperCase() + k.slice(1);
+				const old = `env1${k.charAt(0).toUpperCase()}${k.slice(1)}`;
 				const vs = n.name === "envelope1" ? paramValues(field(n, k)?.value) : paramValues(n.attrs.get(old)?.value);
 				if (vs) env[k] = Math.max(env[k] ?? vs[0], ...vs); // automated: its longest setting
 			}

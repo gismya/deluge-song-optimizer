@@ -1,0 +1,35 @@
+# Biome (biome.jsonc) formats what it knows; this tells editors the same for everything.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = tab
+indent_size = 4
+tab_width = 4
+max_line_length = 200
+
+# wrapped by hand at 120
+[*.md]
+indent_style = space
+max_line_length = 120
+
+[{package.json,package-lock.json,*.yml,_headers}]
+indent_style = space
+indent_size = 2
+
+[*.py]
+indent_style = space
+indent_size = 4
+
+# the firmware wrote it; kept byte for byte
+[test/fixtures/**]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset
+max_line_length = unset

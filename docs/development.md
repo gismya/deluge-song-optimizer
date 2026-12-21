@@ -25,6 +25,10 @@ Open <http://localhost:8000/>. Build again after a change. Node runs the `.ts` f
   modules they import (`tsconfig.build.json`, no Node types), and copies `index.html`, `help.html`, `style.css` and
   `_headers` next to them. A new file the pages load as it is goes in its `STATIC` list.
 - `npm run build:dev`: the same into `dist-dev/`, plus the fake Deluge (below).
+- `npm run format`: [Biome](https://biomejs.dev) formats the code, the CSS, JSON and YAML in place, as `biome.jsonc`
+  says: tabs, 200 columns, double quotes, semicolons, trailing commas. The markdown is wrapped by hand at 120 columns.
+  `.editorconfig` tells editors the same.
+- `npm run lint`: Biome's recommended lint rules, check only. `biome.jsonc` says why each rule it turns off is off.
 
 Relative imports name the `.ts` file (`./lib/zip.ts`); tsc rewrites them to `.js` for the browser. Only erasable syntax
 works under type stripping (no enums, namespaces or parameter properties), and types come in with `import type`.
@@ -126,8 +130,8 @@ The test package (`tools/make_test_package.ts`; `--small` makes LONG.WAV 200k fr
     npm test
 
 The tests cover pure logic only (`lib/` has no DOM), and GitHub Actions runs them on every push and pull request, on
-Node 22 and 24: the type check, the tests, `npm run build` and `npm run build:dev` (the dev build compiles the fake
-Deluge without Node types, so a Node import there breaks only that build). A build whose type check fails writes
+Node 22 and 24: the type check, the lint, the tests, `npm run build` and `npm run build:dev` (the dev build compiles
+the fake Deluge without Node types, so a Node import there breaks only that build). A build whose type check fails writes
 nothing (`noEmitOnError`).
 `test/sysexfs.test.ts` and `test/device.test.ts` cover the USB mode against the fake Deluge:
 
