@@ -1,0 +1,9 @@
+// The site (npm run build): the page, the help page and the lib modules they import, compiled to dist/. No Node types:
+// what runs in the browser can't use them. tools/build_site.ts copies the static files next to them.
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"outDir": "dist"
+	},
+	"include": ["app.ts", "help.ts"]
+}

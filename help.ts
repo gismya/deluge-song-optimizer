@@ -1,21 +1,35 @@
 // help.html: lists every check straight from the rules table, so the help can't drift from what the page does.
 
-import { RULES } from "./lib/rules.js";
+import { RULES } from "./lib/rules.ts";
+import type { Rule, RuleKind } from "./lib/types.ts";
 
-const KINDS = [
+const KINDS: { kind: RuleKind; title: string }[] = [
 	{ kind: "error", title: "Problems" },
 	{ kind: "fix", title: "Sample fixes" },
 	{ kind: "advice", title: "Settings on the Deluge" },
 ];
 
-function h(tag, props = {}, ...children) {
+type Child = Node | string | null;
+
+function h<K extends keyof HTMLElementTagNameMap>(
+	tag: K,
+	props: Record<string, string | null | undefined> = {},
+	...children: (Child | Child[])[]
+): HTMLElementTagNameMap[K] {
 	const el = document.createElement(tag);
 	for (const [k, v] of Object.entries(props)) if (v != null) k === "class" ? (el.className = v) : el.setAttribute(k, v);
 	for (const c of children.flat()) if (c != null) el.append(c);
 	return el;
 }
 
-const check = (r) =>
+// The page's own elements (help.html has them).
+const byId = (id: string): HTMLElement => {
+	const el = document.getElementById(id);
+	if (!el) throw new Error(`help.html has no #${id}`);
+	return el;
+};
+
+const check = (r: Rule) =>
 	h(
 		"li",
 		{ id: r.id },
@@ -36,7 +50,7 @@ const check = (r) =>
 		),
 	);
 
-document.getElementById("checks").replaceChildren(
+byId("checks").replaceChildren(
 	...KINDS.flatMap(({ kind, title }) => {
 		const rules = RULES.filter((r) => r.kind === kind);
 		return [h("h3", {}, `${title} (${rules.length})`), h("ul", { class: "checks" }, rules.map(check))];
@@ -49,4 +63,4 @@ if (target) target.open = true;
 
 const box = h("input", { type: "checkbox", id: "show-cites" });
 box.addEventListener("change", () => document.body.classList.toggle("show-cites", box.checked));
-document.getElementById("cite-toggle-slot").replaceChildren(box, h("label", { for: "show-cites" }, "Show where each check comes from in the firmware"));
+byId("cite-toggle-slot").replaceChildren(box, h("label", { for: "show-cites" }, "Show where each check comes from in the firmware"));

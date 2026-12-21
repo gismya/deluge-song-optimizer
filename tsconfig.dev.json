@@ -1,0 +1,9 @@
+// The dev site (npm run build:dev): the site plus the fake Deluge behind ?fake-deluge= (tools/fake_midi.ts and
+// test/fake_deluge.ts), compiled to dist-dev/. Never deployed.
+{
+	"extends": "./tsconfig.build.json",
+	"compilerOptions": {
+		"outDir": "dist-dev"
+	},
+	"include": ["app.ts", "help.ts", "tools/fake_midi.ts"]
+}

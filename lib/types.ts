@@ -615,11 +615,7 @@ export interface Optimized {
 }
 
 /** buildOptimized's progress per file; file null at the end. */
-export interface BuildProgress {
-	done: number;
-	total: number;
-	file: string | null;
-}
+export type BuildProgress = { done: number; total: number; file: string } | { done: number; total: number; file: null };
 
 export interface ReplaceOptions {
 	replaceSong: boolean;
