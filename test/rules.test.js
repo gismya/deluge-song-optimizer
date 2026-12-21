@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runRules } from "../lib/rules.js";
+import { runRules, RULES } from "../lib/rules.js";
 
 // An analysis with only the fields the advice rules read.
 const sound = (name, more = {}) => ({
@@ -113,4 +113,13 @@ test("kit rows with no notes: one line per kit, only for kits some clip plays", 
 		],
 		"an empty or missing row in a played kit; a kit no clip matched, and synths, are left alone",
 	);
+});
+
+test("every rule says when it fires, for help.html", () => {
+	assert.equal(new Set(RULES.map((r) => r.id)).size, RULES.length);
+	for (const r of RULES) {
+		assert.ok(["error", "fix", "advice"].includes(r.kind), r.id);
+		assert.ok(r.title && r.cite, r.id);
+		assert.ok(typeof r.when === "string" && r.when.length > 20 && r.when.endsWith("."), `${r.id}: when`);
+	}
 });

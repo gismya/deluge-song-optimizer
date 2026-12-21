@@ -20,6 +20,9 @@ A test package: `node tools/make_test_package.js /tmp/test_package.zip` (add `--
 It holds the firmware-saved `test/fixtures/kit_song.XML` with generated WAVs, and a hand-written `DEMO.XML` that
 hits every rule.
 
+`help.html` lists every check (from each rule's `when`, `why` and `cite` in `lib/rules.js`), the report's other
+numbers, and the `?fake-deluge=` test URL. It's linked from the page's header.
+
 ## Hosting
 
 The page is published as a Cloudflare Worker with static assets only: no Worker code, so nothing runs server-side
