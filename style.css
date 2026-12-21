@@ -661,6 +661,13 @@ dialog form {
 	font-size: 0.9rem;
 }
 
+ul.settings > li.solved summary .name {
+	color: var(--muted);
+}
+ul.settings .cases {
+	margin: 0.4rem 0;
+}
+
 /* help.html */
 .help-link {
 	font-size: 0.9rem;
@@ -679,31 +686,38 @@ ul.summary {
 ul.summary li {
 	margin: 0.2rem 0;
 }
-ul.checks {
+ul.checks,
+ul.settings {
 	list-style: none;
 	padding: 0;
 	margin: 0;
 	border-top: 1px solid var(--line);
 }
-ul.checks > li {
+ul.checks > li,
+ul.settings > li {
 	border-bottom: 1px solid var(--line);
 }
-ul.checks summary {
+ul.checks summary,
+ul.settings > li > details > summary {
 	color: var(--fg);
 	font-weight: 400;
 	padding: 0.45rem 0;
 }
-ul.checks summary .name {
+ul.checks summary .name,
+ul.settings summary .name {
 	font-weight: 600;
 }
-ul.checks summary .gist {
+ul.checks summary .gist,
+ul.settings summary .gist,
+ul.settings summary .count {
 	color: var(--muted);
 }
 ul.checks summary .tag {
 	margin-left: 0.5rem;
 	font-size: 0.75rem;
 }
-ul.checks details > :not(summary) {
+ul.checks details > :not(summary),
+ul.settings > li > details > :not(summary) {
 	margin: 0 0 0.5rem 1.1rem;
 }
 ul.checks details > p {

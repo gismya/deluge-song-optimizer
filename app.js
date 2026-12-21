@@ -469,8 +469,9 @@ function renderReport() {
 			? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })]
 			: h("p", { class: "muted" }, "Nothing stands out."),
 	);
-	sections.push(measureOnDeluge(), samplesDetails(), citeToggle());
+	sections.push(samplesDetails());
 	$("report").replaceChildren(...sections.flat().filter(Boolean));
+	$("measure").replaceChildren(measureOnDeluge());
 	renderVerdict();
 	renderAdvice();
 }
@@ -483,13 +484,21 @@ const solved = (f) => f.rule === "A-clip-stretch" && f.onlyRate && selected.has(
 const stereoStill = (f) => f.stereoFile && !fixFindings().some((x) => x.file === f.stereoFile && x.rule.startsWith("F-mono") && selected.has(x.id));
 const openAdvice = () => findings.filter((f) => f.kind === "advice" && !solved(f));
 
-/** The advice, one group per setting: [{rule, title, why, cite, items}], heaviest first, fully solved ones last. */
+const silent = (f) => {
+	const s = f.sound != null && voices()?.sounds.find((x) => x.index === f.sound);
+	return !!s && (!s.playing || !s.peak);
+};
+
+/** The advice, one group per setting: [{rule, title, gist, why, items, silent}], heaviest first, fully solved last. */
 function adviceGroups() {
 	const groups = new Map();
 	for (const f of findings.filter((x) => x.kind === "advice")) {
-		if (!groups.has(f.rule)) groups.set(f.rule, { rule: f.rule, title: f.title, why: f.why, cite: f.cite, learnMore: f.learnMore, items: [] });
-		groups.get(f.rule).items.push(f);
+		if (!groups.has(f.rule)) groups.set(f.rule, { rule: f.rule, title: f.title, gist: f.gist, why: f.why, learnMore: f.learnMore, items: [], silent: 0 });
+		// a sound with no notes in any clip costs no voices: "Kit rows with no notes" covers it
+		if (silent(f)) groups.get(f.rule).silent++;
+		else groups.get(f.rule).items.push(f);
 	}
+	for (const [k, g] of groups) if (!g.items.length) groups.delete(k);
 	const rank = (g) => (g.items.every(solved) ? 100 : ADVICE_ORDER.indexOf(g.rule));
 	return [...groups.values()].sort((x, y) => rank(x) - rank(y));
 }
@@ -513,11 +522,12 @@ const voiceCount = (v) => (v >= 10 ? String(Math.round(v)) : String(Math.round(v
 function voicesOf(f) {
 	const s = f.sound != null && voices()?.sounds.find((x) => x.index === f.sound);
 	if (!s) return null;
-	if (!s.playing || !s.peak) return "no notes in any clip";
-	if (s.avg < 0.95) return `plays now and then, up to ${s.peak} ${s.peak === 1 ? "voice" : "voices"} at once${s.arp ? ", plus its arpeggiator's notes" : ""}`;
-	const arp = s.arp ? ", plus its arpeggiator's notes" : "";
-	if (Math.round(s.avg) >= s.peak) return `${s.peak} ${s.peak === 1 ? "voice" : "voices"} at once, all the time${arp}`;
-	return `about ${voiceCount(s.avg)} ${voiceCount(s.avg) === "1" ? "voice" : "voices"} at a time, up to ${s.peak}${arp}`;
+	if (!s.playing || !s.peak) return "no notes";
+	const arp = s.arp ? " + arpeggiator notes" : "";
+	const v = (n) => `${n} ${n === 1 ? "voice" : "voices"}`;
+	if (s.avg < 0.95) return `now and then, up to ${v(s.peak)}${arp}`;
+	if (Math.round(s.avg) >= s.peak) return `${v(s.peak)} all the time${arp}`;
+	return `about ${voiceCount(s.avg)}, up to ${v(s.peak)}${arp}`;
 }
 
 // A Deluge Community docs page with more on a card (rules.js `learnMore`), opened in a new tab.
@@ -526,10 +536,15 @@ const learnMore = (l) =>
 
 const SHOW_CASES = 8; // a longer list folds the rest into "and N more"
 
+// Which settings rows are open: the two heaviest at first, then whatever the musician opened or closed.
+let adviceOpen = null;
+
 function renderAdvice() {
 	if (!$("advice")) return;
+	const groups = adviceGroups();
+	adviceOpen ??= new Set(groups.filter((g) => !g.items.every(solved)).slice(0, 2).map((g) => g.rule));
 	$("advice-intro").textContent = openAdvice().length
-		? "This page can't change these, but you can, in the song on the Deluge. Heaviest first."
+		? "Change these in the song on the Deluge. Heaviest first: open one to see what to do."
 		: "Nothing left to change: the ticked fixes take care of it.";
 	const solvedTag = () => h("span", { class: "tag saves" }, "taken care of by the ticked 44.1 kHz fix");
 	const caseItem = (f) =>
@@ -542,23 +557,33 @@ function renderAdvice() {
 			stereoStill(f) ? h("span", { class: "muted" }, " (stereo sample: twice the work again, see the stereo fixes above)") : null,
 			solved(f) ? [" ", solvedTag()] : null,
 		);
+	const names = (cases) => {
+		const a = [...new Set(cases.map((f) => f.subject))];
+		return a.length <= 3 ? a.join(", ") : `${a.slice(0, 2).join(", ")} and ${a.length - 2} more`;
+	};
 	$("advice").replaceChildren(
 		h(
 			"ul",
-			{ class: "findings" },
-			adviceGroups().map((g) => {
+			{ class: "settings" },
+			groups.map((g) => {
 				const allSolved = g.items.every(solved);
 				const cases = g.items.filter((f) => f.subject);
 				const shown = cases.length > SHOW_CASES ? cases.slice(0, SHOW_CASES - 2) : cases;
 				const rest = cases.slice(shown.length);
-				return h(
-					"li",
-					{ class: `advice${allSolved ? " solved" : ""}` },
-					h("div", { class: "title" }, g.title, cases.length > 1 ? h("span", { class: "count" }, ` (${cases.length})`) : null),
+				const details = h(
+					"details",
+					{ open: !allSolved && adviceOpen.has(g.rule) },
+					h(
+						"summary",
+						{},
+						h("span", { class: "name" }, g.title),
+						cases.length > 1 ? h("span", { class: "count" }, ` (${cases.length})`) : null,
+						allSolved ? [" ", solvedTag()] : h("span", { class: "gist" }, cases.length ? ` — ${names(cases)}` : ` — ${g.gist}`),
+					),
 					allSolved
-						? solvedTag()
+						? null
 						: [
-								h("div", {}, cases.length ? g.why : g.items.map((f) => f.message).join(" ")),
+								h("p", {}, cases.length ? g.why : g.items.map((f) => f.message).join(" ")),
 								cases.length
 									? h(
 											"ul",
@@ -569,10 +594,12 @@ function renderAdvice() {
 												: null,
 										)
 									: null,
+								g.silent ? h("p", { class: "muted" }, `Left out: ${plural(g.silent, "sound")} with no notes, which play nothing.`) : null,
+								learnMore(g.learnMore),
 							],
-					allSolved ? null : learnMore(g.learnMore),
-					h("div", { class: "cite" }, `Firmware: ${g.cite}`),
 				);
+				details.addEventListener("toggle", () => (details.open ? adviceOpen.add(g.rule) : adviceOpen.delete(g.rule)));
+				return h("li", { class: `advice${allSolved ? " solved" : ""}` }, details);
 			}),
 		),
 	);
@@ -590,14 +617,15 @@ function leftOver() {
 	};
 }
 
-/** The causes of CPU load this song has, biggest first: [{text, fixedHere}]. */
 // The Deluge's own views measure the song while it plays; this page only reads the file. VOICE USAGE is in 1.3 and
 // later (gui/menu_item/cpu/voice_usage.h, #5005). HIGH CPU INDICATOR (#1765) came in 1.1, but release 1.2 took it out
 // of the DEFAULTS menu (d25572145e, on release/1.2 only; the 1.2 changelog calls it removed); 1.3 and main list it.
 function measureOnDeluge() {
-	return [
-		h("h3", {}, "Measure it on the Deluge"),
-		h("p", {}, "This page reads the song file. The Deluge can show how hard it works while the song plays. Check the song you have now, then the lighter one:"),
+	return h(
+		"details",
+		{ class: "notes" },
+		h("summary", {}, "Check it on the Deluge"),
+		h("p", {}, "The Deluge shows how hard it works while the song plays. Try the song you have now, then the lighter one:"),
 		h(
 			"ol",
 			{ class: "next-steps" },
@@ -620,42 +648,9 @@ function measureOnDeluge() {
 		h(
 			"p",
 			{ class: "muted" },
-			"The sample fixes make each voice cheaper, so the voice count may not change: what should stop is the blinking. The settings above lower the count itself. Both need firmware 1.3 or later: 1.2 doesn't have Voice usage, and leaves High CPU indicator out of its menu.",
+			"The sample fixes make each voice cheaper, so the voice count may not change: what should stop is the blinking. The Deluge settings in step 2 lower the count itself. Both need firmware 1.3 or later: 1.2 doesn't have Voice usage, and leaves High CPU indicator out of its menu.",
 		),
-	];
-}
-
-function causes() {
-	const names = (fs) => {
-		const a = fs.map((f) => f.subject);
-		return a.length <= 3 ? joinAnd(a) : `${a.slice(0, 2).join(", ")} and ${a.length - 2} more`;
-	};
-	const out = [];
-	const ticked = (rule) => fixFindings().filter((f) => f.rule === rule && selected.has(f.id));
-	const n = (rule) => fixFindings().filter((f) => f.rule === rule).length;
-	const rate = n("F-rate");
-	if (rate)
-		out.push({
-			text: `${plural(rate, "sample")} at another rate than 44.1 kHz, recalculated to play`,
-			fixed: ticked("F-rate").length === rate,
-		});
-	const ts = findings.filter((f) => f.rule === "A-timestretch");
-	if (ts.length) out.push({ text: `Time-stretched samples on ${plural(ts.length, "sound")} (${names(ts)})` });
-	const stereo = n("F-mono-safe");
-	if (stereo) out.push({ text: `${plural(stereo, "stereo sample")} doing twice the work for a mono sound`, fixed: ticked("F-mono-safe").length === stereo });
-	const side = n("F-mono-side");
-	if (side)
-		out.push({
-			text: `${plural(side, "stereo sample")} with one silent channel, doing twice the work`,
-			fixed: ticked("F-mono-side").length === side ? true : "optional",
-		});
-	const uni = findings.filter((x) => x.rule === "A-unison");
-	if (uni.length) out.push({ text: `UNISON above 1 on ${plural(uni.length, "sound")} (${names(uni)})` });
-	const poly = findings.filter((x) => x.rule === "A-poly");
-	if (poly.length) out.push({ text: `Voices piling up on ${plural(poly.length, "sound")} (${names(poly)})` });
-	const moving = findings.filter((x) => x.rule === "A-pitch-moves");
-	if (moving.length) out.push({ text: `Samples with moving pitch, recalculated live, on ${plural(moving.length, "sound")} (${names(moving)})` });
-	return out;
+	);
 }
 
 function renderVerdict() {
@@ -681,7 +676,6 @@ function renderVerdict() {
 	else if (missing || stuck) headline = "The samples that are here are in good shape, but some are missing or won't play.";
 	else headline = advice ? "The samples are in good shape. The settings below are where the weight is." : "The samples are in good shape.";
 
-	const heavy = causes();
 	const bullets = [];
 	if (soundChanges)
 		bullets.push(
@@ -696,7 +690,10 @@ function renderVerdict() {
 		const pct = Math.round((1 - after / before) * 100);
 		bullets.push(h("li", {}, `The samples shrink from ${size(before)} to about ${size(after)} (${pct}% smaller), so they load faster and leave more memory free.`));
 	}
-	if (advice) bullets.push(h("li", {}, `${plural(advice, "setting")} on the Deluge worth a look: see below.`));
+	if (advice) {
+		const top = adviceGroups().filter((g) => !g.items.every(solved)).slice(0, 3).map((g) => g.title.toLowerCase());
+		bullets.push(h("li", {}, `On the Deluge: ${plural(advice, "setting")} to look at below. The heaviest: ${joinAnd(top)}.`));
+	}
 
 	const latest = currentResult();
 	let action = pkg.device
@@ -717,37 +714,12 @@ function renderVerdict() {
 			"div",
 			{ class: "verdict" },
 			h("p", { class: "headline" }, headline),
-			heavy.length
-				? [
-						h("p", { class: "causes-title" }, "What makes it heavy:"),
-						h(
-							"ul",
-							{ class: "causes" },
-							heavy.map((c) =>
-								h(
-									"li",
-									{},
-									c.text,
-									" ",
-									c.fixed === undefined
-										? h("span", { class: "tag" }, "change on the Deluge")
-										: c.fixed === "optional"
-											? h("span", { class: "tag" }, "optional fix below")
-											: c.fixed
-												? h("span", { class: "tag saves" }, "fixed by the ticked fixes")
-												: h("span", { class: "tag sound" }, "not all ticked"),
-								),
-							),
-						),
-					]
-				: null,
 			bullets.length ? h("ul", {}, bullets) : null,
 			ticked.length || latest
 				? h(
 						"div",
 						{ class: "row" },
 						h("button", { type: "button", class: "primary", onclick: go, disabled: busy }, action),
-						latest ? null : h("span", { class: "muted" }, "or look through the details below first."),
 					)
 				: null,
 		),
@@ -783,10 +755,10 @@ function fixGroups(fixes) {
 					? `${size(file.size)}, about the same size`
 					: `${size(file.size)} → about ${size(est)}`;
 			meta.replaceChildren(
-				h("span", {}, users.length ? `Used by ${joinAnd(users)}` : ""),
+				h("span", {}, users.length ? `Used by ${users.length <= 3 ? joinAnd(users) : `${users.slice(0, 2).join(", ")} and ${users.length - 2} more`}` : ""),
 				h("span", { class: "size-change" }, sizeText),
 				// said only when it isn't the usual "CPU, memory and SD card reads"
-				...(saves.length && saves.length < 3 ? [h("span", { class: "saves-line" }, `Lighter on ${joinAnd(saves.map((x) => SAVES[x]))} only`)] : []),
+				...(saves.length && saves.length < 3 ? [h("span", { class: "saves-line" }, `Saves ${joinAnd(saves.map((x) => SAVES[x]))}, not ${joinAnd(Object.keys(SAVES).filter((k) => !saves.includes(k)).map((x) => SAVES[x]))}`)] : []),
 			);
 			options.replaceChildren(...items.map((f) => fixOption(f, render)));
 			if (focusId) options.querySelector(`[data-id="${CSS.escape(focusId)}"]`)?.focus();
@@ -818,9 +790,8 @@ function fixOption(f, rerender) {
 			},
 		}),
 		h("span", { class: "option-head" }, h("span", { class: "label" }, f.label ?? f.title), ...tags),
-		implied ? h("span", { class: "detail" }, "Comes with the other fixes ticked here: they always save a standard WAV.") : null,
+		implied ? h("span", { class: "detail" }, "Included: every fix above saves a standard WAV.") : null,
 		f.message ? h("span", { class: "detail" }, f.message) : null,
-		h("span", { class: "detail cite" }, `Firmware: ${f.cite}`),
 	);
 }
 
@@ -850,7 +821,6 @@ function findingList(items, extra = () => null, cls = () => "") {
 				cls(f) === "solved" ? null : h("div", {}, f.message),
 				extra(f),
 				cls(f) === "solved" ? null : learnMore(f.learnMore),
-				h("div", { class: "cite" }, `Firmware: ${f.cite}${f.technical ? `. ${f.technical}` : ""}`),
 			),
 		),
 	);
@@ -999,16 +969,6 @@ function sampleTable(files) {
 		{ class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Samples" },
 		h("table", {}, h("thead", {}, h("tr", {}, th("File"), th("Format"), th("Size", "num"), th("Used by"), th("Notes"))), h("tbody", {}, rows)),
 	);
-}
-
-function citeToggle() {
-	const box = h("input", {
-		type: "checkbox",
-		id: "show-cites",
-		checked: document.body.classList.contains("show-cites"),
-		onchange: (ev) => document.body.classList.toggle("show-cites", ev.target.checked),
-	});
-	return h("p", { class: "cite-toggle" }, box, h("label", { for: "show-cites" }, "Show where each finding comes from in the Deluge firmware"));
 }
 
 // ---- step 3: apply ----
@@ -1261,6 +1221,7 @@ $("write-device").addEventListener("click", async () => {
 const detailApply = (text) => ($("apply-detail").textContent = text);
 
 function reset() {
+	adviceOpen = null;
 	pkg = analysis = null;
 	$("song-go").classList.add("primary");
 	findings = [];
