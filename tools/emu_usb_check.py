@@ -7,13 +7,13 @@ it back, then read the card image and check it.
 (nightly-20261102-23d1e74) nothing the host sends over USB-MIDI reaches the firmware: its output arrives, no request
 is ever answered (test_port_emu.py says the same). --link din (the default) bridges the DIN port to UDP instead, as
 test_port_emu.py does: the firmware hands DIN SysEx to the same file handler (io/midi/midi_engine.cpp:677-682), and
-the client uses the smaller blocks DIN's buffers need (sysexfs.js DIN_OPTIONS).
+the client uses the smaller blocks DIN's buffers need (sysexfs.ts DIN_OPTIONS).
 
-1. The card: a clone of the factory card image with the test package (tools/make_test_package.js) on it, another
+1. The card: a clone of the factory card image with the test package (tools/make_test_package.ts) on it, another
    song that uses KICK.WAV, and a song already called "KITSONG OPT" (so the new one must be OPT2), written with
    scripts/generative/fat_image.py.
 2. delugemu boots it with its MIDI bridged to the host (see --link), holding a real-time
-   slot from scripts/generative/emu_slots.py. tools/device_run.mjs talks to it: the page's whole USB flow.
+   slot from scripts/generative/emu_slots.py. tools/device_run.ts talks to it: the page's whole USB flow.
 3. After the emulator stops, the card image is read back: the card gained exactly the files the run says it wrote,
    nothing else changed, no temp files are left, and every reference in the new song names a file on the card.
 
@@ -71,7 +71,7 @@ def free_udp_port():
 def build_card(card_path, work):
     zip_path = os.path.join(work, "pkg.zip")
     subprocess.run(
-        ["node", os.path.join(HERE, "make_test_package.js"), zip_path, "--small"],
+        ["node", os.path.join(HERE, "make_test_package.ts"), zip_path, "--small"],
         check=True,
     )
     if os.path.exists(card_path):
@@ -148,7 +148,7 @@ def main():
             run = subprocess.run(
                 [
                     "node",
-                    os.path.join(HERE, "device_run.mjs"),
+                    os.path.join(HERE, "device_run.ts"),
                     *link_args,
                     "--song",
                     "SONGS/KITSONG.XML",

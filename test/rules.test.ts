@@ -1,23 +1,79 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runRules, RULES } from "../lib/rules.ts";
+import { parseXml } from "../lib/songxml.ts";
+import { parseAudio } from "../lib/audio.ts";
+import type { AdviceFinding, Analysis, AnalysisFile, AudioClipInfo, AudioInfo, ClipInfo, Finding, ResolvedRef, Sound, XmlNode } from "../lib/types.ts";
 
-// An analysis with only the fields the advice rules read.
-const sound = (name, more = {}) => ({
+const node = (xml: string): XmlNode => parseXml(xml).roots[0];
+
+// An analysis built for the advice rules: the fields they read as the test sets them, the rest neutral (empty, off or
+// null, which the rules read as they read a missing field).
+const sound = (name: string, more: Partial<Sound> = {}): Sound => ({
 	name,
+	node: node("<sound/>"),
+	inKit: false,
+	kitNode: null,
+	kitName: null,
 	unison: 1,
+	unisonSpread: 0,
 	timeStretch: false,
 	polyphonic: "auto",
+	mode: "subtractive",
 	arp: false,
+	arpNotes: { ratchets: false, chords: false },
+	delay: { analog: false, on: false },
+	filters: { lpf: null, hpf: null },
 	release: null,
+	env: { decay: null, sustain: null, release: null },
 	lpfMode: "24dB",
 	modFXType: "none",
 	oscTypes: [],
 	dx7EngineMode: null,
-	voicePriority: "1",
+	voicePriority: 1,
+	maxVoices: null,
+	pitchMovers: [],
+	clips: [],
+	loopModes: [],
 	...more,
 });
-const analysis = (sounds) => ({ sounds, audioClips: [], refs: [], files: new Map() });
+const analysis = (sounds: Sound[], more: Partial<Analysis> = {}): Analysis => ({
+	songPath: "SONGS/T.XML",
+	songText: "",
+	scan: { firmwareVersion: null, refs: [], sounds, audioClips: [] },
+	sounds,
+	audioClips: [],
+	refs: [],
+	files: new Map(),
+	onCard: false,
+	...more,
+});
+// A file's header as parseAudio gives it for an empty file, with these fields
+const info = (fields: Partial<AudioInfo>): AudioInfo => ({ ...parseAudio(new Uint8Array(0)), ...fields });
+const file = (path: string, fields: Partial<AudioInfo>): AnalysisFile => ({
+	path,
+	refs: [],
+	users: new Set(),
+	wavetable: false,
+	size: 0,
+	info: info(fields),
+	problems: [],
+	decodable: false,
+	stereo: null,
+});
+const ref = (fields: Partial<ResolvedRef> & Pick<ResolvedRef, "owner" | "path" | "context">): ResolvedRef => ({
+	attr: "fileName",
+	span: { start: 0, end: 0 },
+	form: "attr",
+	active: false,
+	wavetable: false,
+	positions: {},
+	resolved: null,
+	viaFallback: false,
+	...fields,
+});
+// The findings of an advice rule
+const advice = (findings: Finding[], rule: string) => findings.filter((f): f is AdviceFinding => f.kind === "advice" && f.rule === rule);
 
 test("advice says the setting's why once, and each sound it applies to as a subject with a short detail", () => {
 	const findings = runRules(
@@ -28,16 +84,16 @@ test("advice says the setting's why once, and each sound it applies to as a subj
 			sound("BASS", { unison: 2 }),
 		]),
 	);
-	const stretch = findings.filter((f) => f.rule === "A-timestretch");
+	const stretch = advice(findings, "A-timestretch");
 	assert.deepEqual(
 		stretch.map((f) => f.subject),
 		["VOX_D", "VOX_D2"],
 	);
-	assert.match(stretch[0].why, /most expensive way to play a sample/);
+	assert.match(stretch[0].why ?? "", /most expensive way to play a sample/);
 	assert.equal(stretch[0].why, stretch[1].why, "one explanation for the whole setting");
 	assert.doesNotMatch(stretch[0].detail ?? "", /most expensive/, "the per-sound detail doesn't repeat the why");
 
-	const unison = findings.filter((f) => f.rule === "A-unison");
+	const unison = advice(findings, "A-unison");
 	assert.deepEqual(
 		unison.map((f) => [f.subject, f.detail]),
 		[
@@ -45,10 +101,10 @@ test("advice says the setting's why once, and each sound it applies to as a subj
 			["BASS", "UNISON 2"],
 		],
 	);
-	const poly = findings.find((f) => f.rule === "A-poly");
+	const poly = advice(findings, "A-poly")[0];
 	assert.equal(poly.subject, "PAD");
 	assert.equal(poly.detail, "arpeggiator on, long release, Max Voices 8");
-	assert.match(poly.why, /MAX VOICES/);
+	assert.match(poly.why ?? "", /MAX VOICES/);
 });
 
 test("voices piling up: says the current Max Voices, and leaves a sound already capped low alone", () => {
@@ -63,7 +119,7 @@ test("voices piling up: says the current Max Voices, and leaves a sound already 
 		]),
 	);
 	assert.deepEqual(
-		findings.filter((f) => f.rule === "A-poly").map((f) => [f.subject, f.detail]),
+		advice(findings, "A-poly").map((f) => [f.subject, f.detail]),
 		[
 			["OFF", "arpeggiator on, Max Voices off"],
 			["SIX", "long release, Max Voices 6"],
@@ -78,22 +134,22 @@ test("samples with moving pitch: one card, the sounds and what moves them", () =
 	const findings = runRules(
 		analysis([sound("LEAD", { pitchMovers: ["LFO 1", "portamento"] }), sound("KICK", { pitchMovers: [] }), sound("OLD")]),
 	);
-	const moving = findings.filter((f) => f.rule === "A-pitch-moves");
+	const moving = advice(findings, "A-pitch-moves");
 	assert.deepEqual(
 		moving.map((f) => [f.subject, f.detail]),
 		[["LEAD", "LFO 1, portamento"]],
 	);
-	assert.match(moving[0].why, /INTERPOLATION/);
-	assert.match(moving[0].why, /LINEAR/);
+	assert.match(moving[0].why ?? "", /INTERPOLATION/);
+	assert.match(moving[0].why ?? "", /LINEAR/);
 });
 
 test("kit rows with no notes: one line per kit, only for kits some clip plays", () => {
-	const played = { section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] };
-	const empty = { section: 0, length: 96, rows: [{ length: null, muted: true, notes: [] }] };
-	const kitA = {};
-	const kitB = {};
-	const kitC = {};
-	const row = (name, kitNode, kitName, clips) => sound(name, { inKit: true, kitNode, kitName, clips });
+	const played: ClipInfo = { section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] };
+	const empty: ClipInfo = { section: 0, length: 96, rows: [{ length: null, muted: true, notes: [] }] };
+	const kitA = node("<kit/>");
+	const kitB = node("<kit/>");
+	const kitC = node("<kit/>");
+	const row = (name: string, kitNode: XmlNode, kitName: string, clips: ClipInfo[]) => sound(name, { inKit: true, kitNode, kitName, clips });
 	const findings = runRules(
 		analysis([
 			row("KICK", kitA, "808", [played]),
@@ -106,7 +162,7 @@ test("kit rows with no notes: one line per kit, only for kits some clip plays", 
 		]),
 	);
 	assert.deepEqual(
-		findings.filter((f) => f.rule === "A-unused-rows").map((f) => [f.subject, f.detail]),
+		advice(findings, "A-unused-rows").map((f) => [f.subject, f.detail]),
 		[
 			["808", "2 of 3 rows: CLAP, COWB"],
 			["SILENT", "none of its 2 rows has notes"],
@@ -127,21 +183,16 @@ test("every rule has its help lines (help.html)", () => {
 });
 
 test("filters on: sounds with notes, open filters first (Y-only first of all), Drive left to its own card", () => {
-	const played = [{ rows: [{ notes: [[0, 24]] }] }];
-	const a = {
-		sounds: [
+	const played: ClipInfo[] = [{ section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] }];
+	const a = analysis([
 			sound("SET", { filters: { lpf: "set", hpf: null }, clips: played }),
 			sound("CABLE", { filters: { lpf: "cable", hpf: "set" }, clips: played }),
 			sound("MORPH", { filters: { lpf: null, hpf: "morph" }, clips: played }),
 			sound("DRIVE", { filters: { lpf: "drive", hpf: null }, clips: played }),
 			sound("SILENT", { filters: { lpf: "set", hpf: null }, clips: [] }),
 			sound("Y", { filters: { lpf: "expression", hpf: null }, clips: played }),
-		],
-		audioClips: [],
-		refs: [],
-		files: new Map(),
-	};
-	const got = runRules(a).filter((f) => f.rule === "A-filters").map((f) => [f.subject, f.detail]);
+	]);
+	const got = advice(runRules(a), "A-filters").map((f) => [f.subject, f.detail]);
 	assert.deepEqual(got, [
 		["Y", "LPF (open, kept on only by the Y cable)"],
 		["MORPH", "HPF (open, kept on by MORPH)"],
@@ -152,8 +203,24 @@ test("filters on: sounds with notes, open filters first (Y-only first of all), D
 
 test("audio clip stretched in real time: by rate, transpose or a length that doesn't fit the tempo", () => {
 	const spt = 22050 / 96; // 120 BPM: a beat is 96 ticks, half a second
-	const clip = (name, more) => ({ name, path: `SAMPLES/${name}.wav`, pitchSpeedIndependent: true, length: 384, start: 0, end: null, transpose: 0, cents: 0, ...more });
-	const file = (name, rate, frames) => [`SAMPLES/${name}.wav`, { path: `SAMPLES/${name}.wav`, problems: [], users: new Set(), info: { rate, frames, channels: 1, bits: 16, container: "wav", formatTag: 1 } }];
+	const clip = (name: string, more: Partial<AudioClipInfo>): AudioClipInfo => ({
+		name,
+		node: node("<audioClip/>"),
+		path: `SAMPLES/${name}.wav`,
+		pitchSpeedIndependent: true,
+		section: 0,
+		length: 384,
+		start: 0,
+		end: null,
+		transpose: 0,
+		cents: 0,
+		delay: { analog: false, on: false },
+		...more,
+	});
+	const clipFile = (name: string, rate: number, frames: number): [string, AnalysisFile] => [
+		`SAMPLES/${name}.wav`,
+		file(`SAMPLES/${name}.wav`, { rate, frames, channels: 1, bits: 16, container: "wav", formatTag: 1 }),
+	];
 	const clips = [
 		clip("FITS", {}), // 2 s at 44.1 kHz = 4 beats: no stretch
 		clip("SLOW", {}), // recorded at a slower tempo
@@ -162,14 +229,20 @@ test("audio clip stretched in real time: by rate, transpose or a length that doe
 		clip("LINKED", { pitchSpeedIndependent: false }), // speeds up like a record: light
 		clip("LINKEDUP", { pitchSpeedIndependent: false, cents: 10 }),
 	];
-	const a = {
-		scan: { samplesPerTick: spt },
-		sounds: [],
+	const a = analysis([], {
+		scan: { firmwareVersion: null, samplesPerTick: spt, refs: [], sounds: [], audioClips: clips },
 		audioClips: clips,
-		refs: clips.map((c) => ({ owner: "audioClip", path: c.path, resolved: c.path })),
-		files: new Map([file("FITS", 44100, 88200), file("SLOW", 44100, 92610), file("RATE", 48000, 96000), file("UP", 44100, 88200), file("LINKED", 44100, 92610), file("LINKEDUP", 44100, 88200)]),
-	};
-	const got = runRules(a).filter((f) => f.rule === "A-clip-stretch").map((f) => [f.subject, f.detail, f.solvedBy]);
+		refs: clips.map((c) => ref({ owner: "audioClip", attr: "filePath", path: c.path, resolved: c.path, context: { kind: "audioClip", name: c.name } })),
+		files: new Map([
+			clipFile("FITS", 44100, 88200),
+			clipFile("SLOW", 44100, 92610),
+			clipFile("RATE", 48000, 96000),
+			clipFile("UP", 44100, 88200),
+			clipFile("LINKED", 44100, 92610),
+			clipFile("LINKEDUP", 44100, 88200),
+		]),
+	});
+	const got = advice(runRules(a), "A-clip-stretch").map((f) => [f.subject, f.detail, f.solvedBy]);
 	assert.deepEqual(got, [
 		["audio clip SLOW", "SLOW.wav: 5% faster to fit the tempo", null],
 		["audio clip RATE", "RATE.wav: 48 kHz", "F-rate"], // the 44.1 kHz fix alone takes care of it
@@ -179,53 +252,56 @@ test("audio clip stretched in real time: by rate, transpose or a length that doe
 });
 
 test("every learn-more link points at the Deluge Community docs", () => {
-	for (const r of RULES.filter((x) => x.learnMore)) {
+	for (const r of RULES) {
+		if (!r.learnMore) continue;
 		assert.match(r.learnMore.url, /^https:\/\/delugecommunity\.com\/[\w/.-]+\/(#[\w-]+)?$/, r.id);
 		assert.ok(r.learnMore.label.length > 3, r.id);
 	}
 });
 
 test("a row whose notes are all muted: not a row with no notes, but the filters card leaves it out as it plays nothing", () => {
-	const clip = (muted, notes) => ({ section: 0, length: 96, rows: [{ length: null, muted, notes }] });
-	const kit = {};
-	const row = (name, clips) => sound(name, { inKit: true, kitNode: kit, kitName: "808", filters: { lpf: "set", hpf: null }, clips });
+	const clip = (muted: boolean, notes: ClipInfo["rows"][number]["notes"]): ClipInfo => ({ section: 0, length: 96, rows: [{ length: null, muted, notes }] });
+	const kit = node("<kit/>");
+	const row = (name: string, clips: ClipInfo[]) => sound(name, { inKit: true, kitNode: kit, kitName: "808", filters: { lpf: "set", hpf: null }, clips });
 	const findings = runRules(analysis([row("KICK", [clip(false, [[0, 24]])]), row("RIM", [clip(true, [[0, 24]])]), row("COWB", [clip(false, [])])]));
 	assert.deepEqual(
-		findings.filter((f) => f.rule === "A-unused-rows").map((f) => f.detail),
+		advice(findings, "A-unused-rows").map((f) => f.detail),
 		["1 of 3 rows: COWB"],
 	);
 	assert.deepEqual(
-		findings.filter((f) => f.rule === "A-filters").map((f) => f.subject),
+		advice(findings, "A-filters").map((f) => f.subject),
 		["KICK"],
 	);
 });
 
 test("unison: the stereo files are the sound's own, even when another sound has the same name", () => {
-	const ref = (soundIndex, path) => ({ active: true, resolved: path, positions: {}, context: { kind: "sound", name: "KICK", soundIndex } });
-	const info = (channels) => ({ problems: [], users: new Set(), info: { container: "wav", rate: 44100, frames: 100, channels, bits: 16, dataOffset: 44, formatTag: 1 } });
-	const a = {
-		sounds: [sound("KICK", { unison: 2 }), sound("KICK")],
-		audioClips: [],
-		refs: [ref(0, "SAMPLES/mono.wav"), ref(1, "SAMPLES/wide.wav")],
-		files: new Map([["SAMPLES/mono.wav", info(1)], ["SAMPLES/wide.wav", info(2)]]),
-	};
-	const unison = runRules(a).filter((f) => f.rule === "A-unison");
+	const kickRef = (soundIndex: number, path: string) =>
+		ref({ owner: "osc1", path, active: true, resolved: path, context: { kind: "sound", name: "KICK", inKit: false, soundIndex } });
+	const wav = (path: string, channels: number) => file(path, { container: "wav", rate: 44100, frames: 100, channels, bits: 16, dataOffset: 44, formatTag: 1 });
+	const a = analysis([sound("KICK", { unison: 2 }), sound("KICK")], {
+		refs: [kickRef(0, "SAMPLES/mono.wav"), kickRef(1, "SAMPLES/wide.wav")],
+		files: new Map([
+			["SAMPLES/mono.wav", wav("SAMPLES/mono.wav", 1)],
+			["SAMPLES/wide.wav", wav("SAMPLES/wide.wav", 2)],
+		]),
+	});
+	const unison = advice(runRules(a), "A-unison");
 	assert.equal(unison.length, 1);
 	assert.deepEqual(unison[0].stereoFiles, []);
 });
 
 test("voice priority: only a heavy check's finding on a sound that plays counts", () => {
-	const playing = { clips: [{ section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] }] };
-	const priority = (sounds) => runRules(analysis(sounds)).filter((f) => f.rule === "A-priority").length;
+	const playing: Partial<Sound> = { clips: [{ section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] }] };
+	const priority = (sounds: Sound[]) => runRules(analysis(sounds)).filter((f) => f.rule === "A-priority").length;
 	// UNISON 2 is heavy, reverb isn't
 	assert.equal(priority([sound("BASS", { unison: 2, ...playing }), sound("PAD", playing)]), 1);
 	assert.equal(priority([sound("BASS", { unison: 2 }), sound("PAD", playing)]), 0, "the page leaves a sound no clip plays out of its cards");
-	assert.equal(priority([sound("BASS", { unison: 2, ...playing }), sound("PAD", { voicePriority: "2", ...playing })]), 0, "priorities differ already");
+	assert.equal(priority([sound("BASS", { unison: 2, ...playing }), sound("PAD", { voicePriority: 2, ...playing })]), 0, "priorities differ already");
 	assert.equal(priority([sound("BASS", playing), sound("PAD", playing)]), 0, "nothing heavy");
 });
 
 test("every heavy check sits above voice priority, which reads their findings", () => {
-	const at = (id) => RULES.findIndex((r) => r.id === id);
+	const at = (id: string) => RULES.findIndex((r) => r.id === id);
 	const heavy = RULES.filter((r) => r.heavy);
 	assert.deepEqual(heavy.map((r) => r.id).sort(), ["A-drive", "A-dx7", "A-grain", "A-many-sounds", "A-poly", "A-timestretch", "A-unison"]);
 	for (const r of heavy) {

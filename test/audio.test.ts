@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseAudio, decodeAudio, encodeWav, loadProblems, chunkOrder } from "../lib/audio.ts";
-import { makeWav, makeAiff, chunk, smplBody, stereoNoise, Rng } from "./helpers.js";
+import { makeWav, makeAiff, chunk, smplBody, stereoNoise, Rng } from "./helpers.ts";
 
-const ints = (ch, scale) => Array.from(ch, (v) => Math.round(v * scale));
+const ints = (ch: ArrayLike<number>, scale: number): number[] => Array.from(ch, (v) => Math.round(v * scale));
 
 test("parses 16-bit stereo PCM and decodes it exactly", () => {
 	const frames = stereoNoise(1, 1001);
@@ -100,7 +100,7 @@ test("WAVE_FORMAT_EXTENSIBLE parses, decodes by its sub-format, and is flagged a
 });
 
 test("loadProblems follows the firmware's load rules", () => {
-	const codes = (bytes) => loadProblems(parseAudio(bytes)).map((p) => p.code);
+	const codes = (bytes: Uint8Array) => loadProblems(parseAudio(bytes)).map((p) => p.code);
 	assert.deepEqual(codes(makeWav({ frames: [[0]], rate: 4000 })), ["rate"]);
 	assert.deepEqual(codes(makeWav({ frames: [[0]], rate: 192000 })), ["rate"]);
 	assert.deepEqual(codes(makeWav({ frames: [[0, 0, 0]] })), ["channels"]);
@@ -119,8 +119,10 @@ test("parses smpl and inst chunks, and chunks before and after data", () => {
 	});
 	const info = parseAudio(bytes);
 	assert.deepEqual(chunkOrder(info), ["fmt ", "junk", "smpl", "data", "inst"]);
+	assert.ok(info.smpl);
 	assert.equal(info.smpl.unityNote, 62);
 	assert.deepEqual(info.smpl.loops, [{ start: 10, end: 90 }]);
+	assert.ok(info.inst);
 	assert.deepEqual(Array.from(info.inst), [60, 0xfe, 0, 0, 127, 0, 127]);
 	assert.equal(info.dataLast, false);
 });
@@ -163,6 +165,7 @@ test("encodeWav writes plain PCM the firmware loads, with smpl/inst before data 
 	assert.equal(info.bits, 16);
 	assert.deepEqual(chunkOrder(info), ["fmt ", "smpl", "inst", "data"]);
 	assert.equal(info.dataLast, true);
+	assert.ok(info.smpl);
 	assert.equal(info.smpl.unityNote, 61);
 	assert.deepEqual(info.smpl.loops, [{ start: 1, end: 4 }]);
 	assert.deepEqual(ints(decodeAudio(bytes, info)[0], 32768), [0, 16384, -16384, -32768, 32767]);

@@ -7,9 +7,10 @@ import { buildOptimized, optName, optSongName } from "../lib/planner.ts";
 import { scanSong } from "../lib/songxml.ts";
 import { parseAudio } from "../lib/audio.ts";
 import { crc32 } from "../lib/zip.ts";
-import { makeWav, stereoNoise, latin1, fromLatin1 } from "./helpers.js";
+import { makeWav, stereoNoise, latin1, fromLatin1 } from "./helpers.ts";
+import type { Optimized } from "../lib/types.ts";
 
-const mem = (files) =>
+const mem = (files: Record<string, string | Uint8Array>) =>
 	packageFromFiles(
 		Object.entries(files).map(([name, data]) => ({
 			name,
@@ -18,7 +19,14 @@ const mem = (files) =>
 		})),
 	);
 
-const synthSong = (paths) => `<?xml version="1.0" encoding="UTF-8"?>
+// The output entry of that name
+const entry = (out: Optimized, name: string) => {
+	const e = out.entries.find((x) => x.name === name);
+	assert.ok(e, name);
+	return e;
+};
+
+const synthSong = (paths: string[]) => `<?xml version="1.0" encoding="UTF-8"?>
 <song firmwareVersion="c1.3.0" earliestCompatibleFirmware="4.1.0-alpha">
 	<instruments>
 ${paths
@@ -37,7 +45,7 @@ ${paths
 test("optName names a converted file after its content: _OPT_<crc32>, then _2... when told the name is taken", () => {
 	const a = new Uint8Array([1, 2, 3]);
 	const b = new Uint8Array([1, 2, 4]);
-	const tag = (d) => crc32(d).toString(16).toUpperCase().padStart(8, "0");
+	const tag = (d: Uint8Array) => crc32(d).toString(16).toUpperCase().padStart(8, "0");
 	assert.equal(optName("SAMPLES/A/Snare.wav", a), `SAMPLES/A/Snare_OPT_${tag(a)}.wav`);
 	assert.equal(optName("SAMPLES/A/pad.aif", a), `SAMPLES/A/pad_OPT_${tag(a)}.wav`, "an AIFF keeps its extension's case");
 	assert.equal(optName("SAMPLES/A/PAD.AIFF", a), `SAMPLES/A/PAD_OPT_${tag(a)}.WAV`);
@@ -62,7 +70,7 @@ test("packageFromFiles finds the card root under a top folder and lists songs", 
 	});
 	assert.deepEqual(pkg.songs, ["SONGS/A.XML", "SONGS/B.xml"]);
 	assert.ok(pkg.get("samples/X.WAV"), "case-insensitive lookup");
-	assert.equal(pkg.get("samples/X.WAV").name, "SAMPLES/x.wav");
+	assert.equal(pkg.get("samples/X.WAV")?.name, "SAMPLES/x.wav");
 });
 
 test("collected-media references resolve, and the new song names the resolved path explicitly", async () => {
@@ -91,7 +99,7 @@ test("collected-media references resolve, and the new song names the resolved pa
 	const out = await buildOptimized(pkg, a, findings, new Set());
 	const names = out.entries.map((e) => e.name).sort();
 	assert.deepEqual(names, ["OPTIMIZED.txt", "SAMPLES/here.wav", "SONGS/COLL OPT.XML", "SONGS/COLL/Drums_Kick 1.wav", "SONGS/COLL/snare.wav"]);
-	const song = scanSong(latin1(out.entries.find((e) => e.name === "SONGS/COLL OPT.XML").data));
+	const song = scanSong(latin1(entry(out, "SONGS/COLL OPT.XML").data));
 	assert.deepEqual(
 		song.refs.map((r) => r.path),
 		["SONGS/COLL/Drums_Kick 1.wav", "SONGS/COLL/snare.wav", "SAMPLES/here.wav", "SAMPLES/gone.wav"],
@@ -101,7 +109,7 @@ test("collected-media references resolve, and the new song names the resolved pa
 test("a converted file is named after its content, steps past a different file of that name, and all its references follow", async () => {
 	const dual = makeWav({ frames: stereoNoise(3, 400).map((f) => [f[0], f[0]]) });
 	const files = { "SONGS/S.XML": synthSong(["SAMPLES/k.wav", "samples/K.WAV"]), "SAMPLES/k.wav": dual };
-	const run = async (extra) => {
+	const run = async (extra: Record<string, string | Uint8Array>) => {
 		const pkg = mem({ ...files, ...extra });
 		const a = await analyze(pkg, "SONGS/S.XML");
 		assert.equal(a.files.size, 1, "the two spellings are one file");
@@ -112,6 +120,7 @@ test("a converted file is named after its content, steps past a different file o
 	};
 	const first = await run({});
 	const converted = first.entries.find((e) => /_OPT_/.test(e.name));
+	assert.ok(converted);
 	const name = converted.name;
 	assert.match(name, /^SAMPLES\/k_OPT_[0-9A-F]{8}\.wav$/);
 	assert.equal(parseAudio(converted.data).channels, 1);
@@ -120,9 +129,9 @@ test("a converted file is named after its content, steps past a different file o
 	const clash = await run({ [name]: "someone else's file" });
 	const name2 = name.replace(/\.wav$/, "_2.wav");
 	assert.deepEqual(clash.entries.map((e) => e.name).sort(), ["OPTIMIZED.txt", name2, "SONGS/S OPT.XML"]);
-	const song = scanSong(latin1(clash.entries.find((e) => e.name === "SONGS/S OPT.XML").data));
+	const song = scanSong(latin1(entry(clash, "SONGS/S OPT.XML").data));
 	assert.deepEqual(song.refs.map((r) => r.path), [name2, name2]);
-	assert.match(new TextDecoder().decode(clash.entries.find((e) => e.name === "OPTIMIZED.txt").data), new RegExp(name2.split("/")[1].replace(".", "\\.")));
+	assert.match(new TextDecoder().decode(entry(clash, "OPTIMIZED.txt").data), new RegExp(name2.split("/")[1].replace(".", "\\.")));
 
 	// The same conversion is already there (an earlier run copied onto the card): reuse its name.
 	const again = await run({ [name]: converted.data });
@@ -135,7 +144,7 @@ test("the notes don't promise what a zip can't check, and say a converted name m
 	const a = await analyze(pkg, "SONGS/S.XML");
 	const findings = runRules(a);
 	const out = await buildOptimized(pkg, a, findings, new Set(findings.filter((f) => f.defaultOn).map((f) => f.id)));
-	const notes = new TextDecoder().decode(out.entries.find((e) => e.name === "OPTIMIZED.txt").data);
+	const notes = new TextDecoder().decode(entry(out, "OPTIMIZED.txt").data);
 	assert.doesNotMatch(notes, /Nothing on the card is overwritten/);
 	assert.match(notes, /named after (its|their) content/);
 	assert.match(notes, /S OPT\.XML/);
@@ -156,7 +165,7 @@ test("wavetables are never offered a fix and are copied untouched", async () => 
 		[],
 	);
 	const out = await buildOptimized(pkg, a, findings, new Set(findings.map((f) => f.id)));
-	assert.deepEqual(out.entries.find((e) => e.name === "SAMPLES/WT.wav").data, wt);
+	assert.deepEqual(entry(out, "SAMPLES/WT.wav").data, wt);
 });
 
 test("advice rules read the XML", async () => {

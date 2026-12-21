@@ -1,9 +1,9 @@
 """Runs a command with the real Deluge's SysEx port on a UNIX socket, holding the shared hardware lock.
 
-    ./dbt exec "python3 contrib/song_optimizer/tools/midi_socket_bridge.py [--wait S] -- node contrib/song_optimizer/tools/device_run.mjs --socket {sock} ..."
+    ./dbt exec "python3 contrib/song_optimizer/tools/midi_socket_bridge.py [--wait S] -- node contrib/song_optimizer/tools/device_run.ts --socket {sock} ..."
 
 `{sock}` in the command becomes the socket's path. The socket carries raw MIDI bytes both ways (whole SysEx messages),
-like delugemu's USB-MIDI chardev, so tools/device_run.mjs talks to either. The port and the lock are the ones
+like delugemu's USB-MIDI chardev, so tools/device_run.ts talks to either. The port and the lock are the ones
 scripts/generative/deluge_files.py uses (deluge_probe.RtMidiLink: "Deluge Port 3"; hardware_session.Hardware), and it
 refuses while the hung marker exists. Needs python-rtmidi: the dbt toolchain's python has it.
 """

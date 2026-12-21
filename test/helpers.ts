@@ -1,14 +1,15 @@
 // Test helpers: build WAV/AIFF/zip bytes by hand, independently of the code under test.
 
 import { deflateRawSync } from "node:zlib";
+import assert from "node:assert/strict";
 
 export * from "../lib/wavgen.ts";
 import { concat } from "../lib/wavgen.ts";
 
 // A zip written the way other tools do: deflate, data descriptors, optional CP437 names.
-export function makeZipDeflate(entries, { descriptor = true } = {}) {
-	const local = [];
-	const central = [];
+export function makeZipDeflate(entries: readonly { name: string; data: Uint8Array; store?: boolean }[], { descriptor = true } = {}): Uint8Array<ArrayBuffer> {
+	const local: Uint8Array[] = [];
+	const central: Uint8Array[] = [];
 	let offset = 0;
 	for (const { name, data, store = false } of entries) {
 		const nameBytes = new TextEncoder().encode(name);
@@ -65,7 +66,7 @@ export function makeZipDeflate(entries, { descriptor = true } = {}) {
 	return concat([...local, cd, end]);
 }
 
-function crc32ref(data) {
+function crc32ref(data: Uint8Array): number {
 	let c = 0xffffffff;
 	for (const b of data) {
 		c ^= b;
@@ -74,5 +75,11 @@ function crc32ref(data) {
 	return (c ^ 0xffffffff) >>> 0;
 }
 
-export const latin1 = (bytes) => Buffer.from(bytes).toString("latin1");
-export const fromLatin1 = (s) => new Uint8Array(Buffer.from(s, "latin1"));
+export const latin1 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("latin1");
+export const fromLatin1 = (s: string): Uint8Array<ArrayBuffer> => new Uint8Array(Buffer.from(s, "latin1"));
+
+/** The value, after asserting it's there (a find() or a get() the test expects to hit). */
+export function must<T>(value: T | null | undefined, what = "the value"): T {
+	assert.ok(value != null, `${what} is missing`);
+	return value;
+}

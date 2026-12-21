@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readZip, writeZip, crc32 } from "../lib/zip.ts";
-import { makeZipDeflate } from "./helpers.js";
+import { makeZipDeflate } from "./helpers.ts";
 
-const enc = (s) => new TextEncoder().encode(s);
+const enc = (s: string) => new TextEncoder().encode(s);
 
 test("crc32 matches the known check value", () => {
 	assert.equal(crc32(enc("123456789")), 0xcbf43926);

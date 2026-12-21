@@ -16,7 +16,7 @@ const rank = new Map(RULES.map((r, i) => [r.id, i]));
  * - silent: how many of its findings are about a sound no clip plays (rules.ts leftOut). They're left out of items, and
  *   a group left with no items goes.
  */
-export function adviceGroups(findings: readonly Finding[], records: readonly SoundRecord[], selected: ReadonlySet<string>): AdviceGroup[] {
+export function adviceGroups(findings: readonly Finding[], records: readonly Pick<SoundRecord, "plays">[], selected: ReadonlySet<string>): AdviceGroup[] {
 	const fixes = findings.filter((f): f is FixFinding => f.kind === "fix");
 	const ticked = (file: string | undefined, rule: (id: string) => boolean) => fixes.some((x) => x.file === file && rule(x.rule) && selected.has(x.id));
 	const groups = new Map<string, AdviceGroup>();

@@ -1,8 +1,13 @@
 // A fake Deluge for the SysEx file protocol: an in-memory FAT-like card and the message handling of
-// src/deluge/storage/smsysex.cpp, written from that file (line numbers below), independently of lib/sysexfs.js.
+// src/deluge/storage/smsysex.cpp, written from that file (line numbers below), independently of lib/sysexfs.ts.
 // Byte-level: it takes request messages and sends reply messages, so the client's framing and packing are tested too.
 
 import type { Transport } from "../lib/sysexfs.ts";
+
+/** The fake's side of a Transport (a Transport, with the messages it sends typed as what they are). */
+export interface FakeTransport extends Transport {
+	onMessage(cb: (msg: Uint8Array) => void): () => void;
+}
 
 const FR = { OK: 0, NO_FILE: 4, NO_PATH: 5, INVALID_NAME: 6, DENIED: 7, EXIST: 8, INVALID_OBJECT: 9, NOT_ENABLED: 12 };
 const MAX_OPEN_FILES = 4; // smsysex.cpp:35
@@ -177,7 +182,8 @@ export class FakeDeluge {
 	}
 
 	// ---- the transport (what the client is given) ----
-	transport(): Transport {
+	/** A Transport for the client; the fake's messages are always Uint8Arrays. */
+	transport(): FakeTransport {
 		return {
 			send: (bytes: Uint8Array) => this.receive(Uint8Array.from(bytes)),
 			onMessage: (cb: (msg: Uint8Array) => void) => {

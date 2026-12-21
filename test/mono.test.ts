@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classifyStereo, downmix } from "../lib/mono.ts";
 
-const f = (a) => Float32Array.from(a);
+const f = (a: ArrayLike<number>) => Float32Array.from(a);
 
 test("identical channels: AUTO picks LEFT and the fix is safe", () => {
 	const x = f([0.1, -0.2, 0.3, -0.4]);

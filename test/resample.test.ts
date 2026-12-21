@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resample, resampledLength } from "../lib/resample.ts";
 
-const sine = (n, freq, rate, amp = 0.5) => Float32Array.from({ length: n }, (_, i) => amp * Math.sin((2 * Math.PI * freq * i) / rate));
+const sine = (n: number, freq: number, rate: number, amp = 0.5) => Float32Array.from({ length: n }, (_, i) => amp * Math.sin((2 * Math.PI * freq * i) / rate));
 
 // Fit amplitude and phase of a sine at `freq` (least squares) and return the residual RMS relative to the signal.
-function sineFit(x, freq, rate, from, to) {
+function sineFit(x: Float32Array, freq: number, rate: number, from: number, to: number) {
 	let ss = 0, sc = 0, cc = 0, xs = 0, xc = 0;
 	for (let i = from; i < to; i++) {
 		const s = Math.sin((2 * Math.PI * freq * i) / rate), c = Math.cos((2 * Math.PI * freq * i) / rate);

@@ -39,7 +39,7 @@ test("audio clip: an end past the file scales (the clip's silence keeps its leng
 
 test("values just inside stay inside", () => {
 	const z = rescaleZone({ startSamplePos: 0, endSamplePos: OLD - 1 }, OLD, NEW);
-	assert.ok(z.endSamplePos <= NEW - 1);
+	assert.ok(z.endSamplePos! <= NEW - 1);
 });
 
 test("non-zero loop points stay non-zero; absent loop points stay absent", () => {
@@ -54,12 +54,12 @@ test("non-zero loop points stay non-zero; absent loop points stay absent", () =>
 
 test("start < end and loopStart < loopEnd still hold after rounding", () => {
 	const z = rescaleZone({ startSamplePos: 3, endSamplePos: 4, startLoopPos: 3, endLoopPos: 4 }, 96000, 44100);
-	assert.ok(z.startSamplePos < z.endSamplePos, JSON.stringify(z));
-	assert.ok(z.startLoopPos < z.endLoopPos, JSON.stringify(z));
-	assert.ok(z.startLoopPos >= 1);
+	assert.ok(z.startSamplePos! < z.endSamplePos!, JSON.stringify(z));
+	assert.ok(z.startLoopPos! < z.endLoopPos!, JSON.stringify(z));
+	assert.ok(z.startLoopPos! >= 1);
 	// at the very end of the file
 	const e = rescaleZone({ startSamplePos: 95999, endSamplePos: 96000 }, 96000, 44100);
-	assert.ok(e.startSamplePos < e.endSamplePos && e.endSamplePos === 44100, JSON.stringify(e));
+	assert.ok(e.startSamplePos! < e.endSamplePos! && e.endSamplePos === 44100, JSON.stringify(e));
 });
 
 test("smpl loops scale the same way, end clamped to the new length", () => {

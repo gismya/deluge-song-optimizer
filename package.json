@@ -6,7 +6,7 @@
     "build": "node tools/build_site.ts",
     "build:dev": "node tools/build_site.ts --dev",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test \"test/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "24.19.4",

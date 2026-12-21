@@ -2,10 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseXml, field, scanSong, spliceText, paramValues } from "../lib/songxml.ts";
-import { latin1 } from "./helpers.js";
+import { latin1 } from "./helpers.ts";
+import type { Span } from "../lib/types.ts";
 
 const kitSong = latin1(readFileSync(new URL("./fixtures/kit_song.XML", import.meta.url)));
-const at = (text, span) => text.slice(span.start, span.end);
+const at = (text: string, span: Span) => text.slice(span.start, span.end);
 
 test("parseXml reads attributes in either quote style and element text", () => {
 	const t = `<?xml version="1.0"?>\n<a x="1" y='two'><b>text & more</b><c/></a>`;
@@ -13,9 +14,10 @@ test("parseXml reads attributes in either quote style and element text", () => {
 	assert.equal(roots.length, 1);
 	const a = roots[0];
 	assert.equal(a.name, "a");
-	assert.equal(field(a, "x").value, "1");
-	assert.equal(field(a, "y").value, "two");
+	assert.equal(field(a, "x")?.value, "1");
+	assert.equal(field(a, "y")?.value, "two");
 	const b = field(a, "b");
+	assert.ok(b);
 	assert.equal(b.value, "text & more");
 	assert.equal(b.form, "element");
 	assert.equal(at(t, b), "text & more");
@@ -29,7 +31,7 @@ test("parseXml tolerates several top-level elements and a raw & in attributes", 
 		roots.map((r) => r.name),
 		["firmwareVersion", "earliestCompatibleFirmware", "song"],
 	);
-	assert.equal(field(roots[2], "name").value, "R&B");
+	assert.equal(field(roots[2], "name")?.value, "R&B");
 });
 
 test("kit_song: finds every sample reference, attribute form, with value positions", () => {
@@ -50,18 +52,18 @@ test("kit_song: finds every sample reference, attribute form, with value positio
 	);
 	for (const r of active) assert.equal(at(kitSong, r.span), r.path, "span covers exactly the path");
 	const kick = active[0];
-	assert.equal(kick.positions.startSamplePos.value, 0);
-	assert.equal(kick.positions.endSamplePos.value, 440999955);
-	assert.equal(at(kitSong, kick.positions.endSamplePos), "440999955");
+	assert.equal(kick.positions.startSamplePos?.value, 0);
+	assert.equal(kick.positions.endSamplePos?.value, 440999955);
+	assert.equal(at(kitSong, kick.positions.endSamplePos!), "440999955");
 	assert.equal(kick.context.kind, "sound");
 	assert.equal(kick.context.name, "KICK");
 	const synth = active[2];
-	assert.deepEqual([synth.positions.startSamplePos.value, synth.positions.endSamplePos.value], [500, 25000]);
+	assert.deepEqual([synth.positions.startSamplePos?.value, synth.positions.endSamplePos?.value], [500, 25000]);
 	const aud3 = active[6];
 	assert.equal(aud3.context.kind, "audioClip");
 	assert.equal(aud3.context.name, "AUD3");
-	assert.deepEqual([aud3.positions.startSamplePos.value, aud3.positions.endSamplePos.value], [0, 25013]);
-	assert.equal(at(kitSong, aud3.positions.endSamplePos), "25013");
+	assert.deepEqual([aud3.positions.startSamplePos?.value, aud3.positions.endSamplePos?.value], [0, 25013]);
+	assert.equal(at(kitSong, aud3.positions.endSamplePos!), "25013");
 });
 
 test("kit_song: lists the sounds with their cost signals", () => {
@@ -69,6 +71,7 @@ test("kit_song: lists the sounds with their cost signals", () => {
 	const names = s.sounds.map((x) => x.name);
 	assert.ok(names.includes("KICK") && names.includes("SNARE"));
 	const kick = s.sounds.find((x) => x.name === "KICK");
+	assert.ok(kick);
 	assert.equal(kick.polyphonic, "auto");
 	assert.equal(kick.unison, 1);
 	assert.equal(kick.inKit, true);
@@ -132,10 +135,11 @@ test("official element form, sampleRanges, wavetables, old sound-level fileName,
 		Object.fromEntries(Object.entries(low.positions).map(([k, v]) => [k, v.value])),
 		{ startSamplePos: 100, endSamplePos: 48000, startLoopPos: 1000, endLoopPos: 40000 },
 	);
-	assert.equal(at(elementSong, low.positions.endLoopPos), "40000");
-	assert.equal(s.refs[1].positions.endSamplePos.value, 9999999);
+	assert.equal(at(elementSong, low.positions.endLoopPos!), "40000");
+	assert.equal(s.refs[1].positions.endSamplePos?.value, 9999999);
 	assert.equal(s.firmwareVersion, "3.1.5");
 	const pad = s.sounds.find((x) => x.name === "PAD");
+	assert.ok(pad);
 	assert.equal(pad.unison, 4);
 	assert.equal(pad.polyphonic, "poly");
 });
@@ -143,9 +147,12 @@ test("official element form, sampleRanges, wavetables, old sound-level fileName,
 test("spliceText replaces only the given spans; untouched bytes stay identical", () => {
 	const s = scanSong(kitSong);
 	const aud3 = s.refs.find((r) => r.path.endsWith("ST24R.WAV"));
+	assert.ok(aud3);
+	const end = aud3.positions.endSamplePos;
+	assert.ok(end);
 	const edits = [
 		{ ...aud3.span, value: "SAMPLES/MONOTEST/ST24R_OPT.WAV" },
-		{ ...aud3.positions.endSamplePos, value: "22981" },
+		{ ...end, value: "22981" },
 	];
 	const out = spliceText(kitSong, edits);
 	const a = aud3.span.start;
@@ -153,15 +160,15 @@ test("spliceText replaces only the given spans; untouched bytes stay identical",
 	assert.equal(out.slice(a, a + 30), "SAMPLES/MONOTEST/ST24R_OPT.WAV");
 	const delta = out.length - kitSong.length;
 	assert.equal(delta, 4 + 0); // "_OPT" in, "25013" -> "22981" same length
-	assert.equal(out.slice(aud3.positions.endSamplePos.end + delta), kitSong.slice(aud3.positions.endSamplePos.end));
+	assert.equal(out.slice(end.end + delta), kitSong.slice(end.end));
 	// the rest of the file between the two edits is untouched too
 	assert.equal(
-		out.slice(aud3.span.end + 4, aud3.positions.endSamplePos.start + 4),
-		kitSong.slice(aud3.span.end, aud3.positions.endSamplePos.start),
+		out.slice(aud3.span.end + 4, end.start + 4),
+		kitSong.slice(aud3.span.end, end.start),
 	);
 	const again = scanSong(out).refs.find((r) => r.path.includes("ST24R"));
-	assert.equal(again.path, "SAMPLES/MONOTEST/ST24R_OPT.WAV");
-	assert.equal(again.positions.endSamplePos.value, 22981);
+	assert.equal(again?.path, "SAMPLES/MONOTEST/ST24R_OPT.WAV");
+	assert.equal(again?.positions.endSamplePos?.value, 22981);
 });
 
 test("spliceText refuses overlapping edits", () => {
@@ -179,7 +186,7 @@ test("latin1 bytes survive a scan and splice untouched", () => {
 	const t = `<song><instruments><sound name="K\x81ck"><osc1 type="sample" fileName="SAMPLES/K\x81ck.wav"><zone startSamplePos="0" endSamplePos="10"/></osc1></sound></instruments></song>\n`;
 	const s = scanSong(t);
 	assert.equal(s.refs[0].path, "SAMPLES/K\x81ck.wav");
-	const out = spliceText(t, [{ ...s.refs[0].positions.endSamplePos, value: "9" }]);
+	const out = spliceText(t, [{ ...s.refs[0].positions.endSamplePos!, value: "9" }]);
 	assert.equal(out, t.replace('endSamplePos="10"', 'endSamplePos="9"'));
 });
 
@@ -262,7 +269,7 @@ const clipParamsSong = `<?xml version="1.0" encoding="UTF-8"?>
 
 test("what moves a sample's pitch, read from the sound and from the clips that play it", () => {
 	const s = scanSong(clipParamsSong);
-	const by = (name, i = 0) => s.sounds.filter((x) => x.name === name)[i];
+	const by = (name: string, i = 0) => s.sounds.filter((x) => x.name === name)[i];
 	const lead = by("LEAD");
 	// osc2 (the oscBPitch target) is linear already; portamento moves osc1. Velocity sets pitch once per note: no move.
 	assert.deepEqual(lead.pitchMovers, ["portamento"]);
@@ -295,7 +302,7 @@ test("reverb senders: sounds a clip plays, kits, audio clips and clip params; no
 		<audioClip trackName="VOX" filePath="SAMPLES/vox.wav"><params reverbAmount="0x10000000"/></audioClip>
 	</sessionClips>
 </song>`);
-	assert.deepEqual(s.reverbSenders.sort(), ["AUTOMATED", "VOX", "WET"]);
+	assert.deepEqual(s.reverbSenders?.sort(), ["AUTOMATED", "VOX", "WET"]);
 });
 
 test("param strings: both of the firmware's forms, with and without automation", () => {
@@ -310,7 +317,7 @@ test("param strings: both of the firmware's forms, with and without automation",
 	assert.equal(paramValues("1:zz"), null);
 });
 
-const synthSong = (sound, clip = "") => `<?xml version="1.0"?>
+const synthSong = (sound: string, clip = "") => `<?xml version="1.0"?>
 <song timePerTimerTick="229"><instruments>${sound}</instruments><sessionClips>
 	<instrumentClip instrumentPresetName="S">${clip}<noteRows><noteRow y="60" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 </sessionClips></song>`;
@@ -339,7 +346,7 @@ test("a synth's arpeggiator is in its clips; a kit clip's doesn't turn on its ro
 });
 
 test("filters: on as the firmware decides, and what keeps each on", () => {
-	const f = (attrs, cables = "", mode = "") =>
+	const f = (attrs: string, cables = "", mode = "") =>
 		scanSong(synthSong(`<sound presetName="S" ${mode}><osc1 type="saw"/><defaultParams ${attrs}><patchCables>${cables}</patchCables></defaultParams></sound>`)).sounds[0].filters;
 	const open = 'lpfFrequency="0x7FFFFFFF" hpfFrequency="0x80000000"';
 	assert.deepEqual(f(open), { lpf: null, hpf: null });
@@ -373,11 +380,11 @@ test("analog delay: on when ANALOG and feedback above 0, for played sounds (not 
 	<instrumentClip instrumentPresetName="MUTED"><noteRows><noteRow y="60" muted="1" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 	<instrumentClip instrumentPresetName="K"><kitParams delayFeedback="0x20000000"/><noteRows><noteRow drumIndex="0" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 </sessionClips></song>`);
-	assert.deepEqual(song.analogDelays.map((d) => d.name).sort(), ["K", "ON", "the song"]);
+	assert.deepEqual(song.analogDelays?.map((d) => d.name).sort(), ["K", "ON", "the song"]);
 });
 
 test("arpeggiator chords and ratchets: amount and probability both up; no chords on kit rows", () => {
-	const arpSong = (params) =>
+	const arpSong = (params: string) =>
 		scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="up"/><soundParams ${params}/>`)).sounds[0].arpNotes;
 	assert.deepEqual(arpSong('chordPolyphony="0x40000000" chordProbability="0x00000000"'), { ratchets: false, chords: true });
 	assert.deepEqual(arpSong('chordPolyphony="0x40000000" chordProbability="0x80000000"'), { ratchets: false, chords: false });

@@ -17,13 +17,14 @@ import {
 	MAX_WRITE_CHUNK,
 } from "../lib/sysexfs.ts";
 import { FakeDeluge } from "./fake_deluge.ts";
-import { Rng } from "./helpers.js";
+import { Rng, must } from "./helpers.ts";
+import type { SysexFsOptions } from "../lib/sysexfs.ts";
 
-const bytes = (n, seed = 1) => {
+const bytes = (n: number, seed = 1) => {
 	const r = new Rng(seed);
 	return Uint8Array.from({ length: n }, () => r.next(0, 255));
 };
-const client = (dev, opts = {}) => new SysexFs(dev.transport(), { timeoutMs: 40, ...opts });
+const client = (dev: FakeDeluge, opts: SysexFsOptions = {}) => new SysexFs(dev.transport(), { timeoutMs: 40, ...opts });
 
 test("7-bit packing round trip, every length up to 30 and a big block", () => {
 	for (let n = 0; n <= 30; n++) {
@@ -55,10 +56,11 @@ test("reply framing: the firmware's JSON with newlines, a separator and data; ot
 	const text = '{"^read": {\n"fid": 2,\n"addr": 0,\n"size": 3,\n"err": 0}}';
 	const msg = Uint8Array.from([0xf0, 0x00, 0x21, 0x7b, 0x01, 0x05, 17, ...Array.from(text, (c) => c.charCodeAt(0)), 0, ...pack7(Uint8Array.from([1, 200, 3])), 0xf7]);
 	const r = decodeMessage(msg);
+	assert.ok(r);
 	assert.equal(r.cmd, 5);
 	assert.equal(r.msgId, 17);
 	assert.deepEqual(r.json, { "^read": { fid: 2, addr: 0, size: 3, err: 0 } });
-	assert.deepEqual([...r.data], [1, 200, 3]);
+	assert.deepEqual([...must(r.data)], [1, 200, 3]);
 	assert.equal(decodeMessage(Uint8Array.from([0xf0, 0x7e, 0x7f, 0x06, 0x02, 0xf7])), null, "identity reply");
 	assert.equal(decodeMessage(Uint8Array.from([0xf0, 0x00, 0x21, 0x7b, 0x01, 0x7f, 0x00, 0xf7])), null, "pong");
 });
@@ -83,20 +85,20 @@ test("every request fits the 1024-byte receive buffer, even a full write with bi
 });
 
 test("session, ping, dir with paging past 25 entries", async () => {
-	const files = {};
+	const files: Record<string, Uint8Array> = {};
 	for (let i = 0; i < 60; i++) files[`SAMPLES/MANY/S${String(i).padStart(2, "0")}.WAV`] = bytes(10 + i, i);
 	files["SAMPLES/MANY/SUB/X.WAV"] = bytes(5);
 	const dev = new FakeDeluge(files);
 	const fs = client(dev);
-	const s = await fs.connect();
+	const s = must(await fs.connect());
 	assert.equal(s.sid, 1);
 	assert.deepEqual(fs.ids, [9, 10, 11, 12, 13, 14, 15]);
 	const list = await fs.dir("SAMPLES/MANY");
 	assert.equal(list.length, 61);
 	assert.equal(list.filter((e) => e.isDir).map((e) => e.name).join(), "SUB");
-	assert.equal(list.find((e) => e.name === "S42.WAV").size, 52);
+	assert.equal(list.find((e) => e.name === "S42.WAV")?.size, 52);
 	await assert.rejects(fs.dir("NOPE"), (e) => e instanceof SysexFsError && e.code === FR.NO_PATH);
-	assert.equal((await fs.stat("samples/many/s07.wav")).name, "S07.WAV", "case-insensitive");
+	assert.equal((await fs.stat("samples/many/s07.wav"))?.name, "S07.WAV", "case-insensitive");
 	assert.equal(await fs.stat("SAMPLES/MANY/NOPE.WAV"), null);
 	assert.equal(await fs.stat("NOPE/X.WAV"), null);
 	fs.close();
@@ -106,19 +108,19 @@ test("chunked read: whole file, a range, the first N bytes; progress counts up",
 	const data = bytes(10_000, 3);
 	const dev = new FakeDeluge({ "SAMPLES/A.WAV": data });
 	const fs = client(dev);
-	const seen = [];
+	const seen: number[] = [];
 	const all = await fs.readFile("SAMPLES/A.WAV", { onProgress: (p) => seen.push(p.done) });
 	assert.deepEqual(all, data);
 	assert.equal(seen.at(-1), 10_000);
 	assert.ok(seen.every((v, i) => i === 0 || v >= seen[i - 1]));
 	assert.deepEqual(await fs.readFile("SAMPLES/A.WAV", { start: 2000, length: 3000 }), data.subarray(2000, 5000));
-	let fileSize = null;
+	let fileSize: number | null = null;
 	const head = await fs.readFile("SAMPLES/A.WAV", { length: 100, onOpen: (o) => (fileSize = o.size) });
 	assert.deepEqual(head, data.subarray(0, 100));
 	assert.equal(fileSize, 10_000);
 	assert.deepEqual(await fs.readFile("SAMPLES/A.WAV", { start: 9_990, length: 100 }), data.subarray(9_990));
 	assert.equal((await fs.readFile("SAMPLES/A.WAV", { start: 20_000 })).length, 0);
-	await assert.rejects(fs.readFile("SAMPLES/NOPE.WAV"), (e) => e.code === FR.NO_FILE && /no such file/.test(e.message));
+	await assert.rejects(fs.readFile("SAMPLES/NOPE.WAV"), (e: SysexFsError) => e.code === FR.NO_FILE && /no such file/.test(e.message));
 	// every handle was closed
 	assert.ok(dev.slots.every((s) => !s.open));
 	fs.close();
@@ -134,7 +136,7 @@ test("chunked write: blocks fit the buffer, the card holds the bytes, missing fo
 	const writes = dev.log.filter((l) => l.op === "write");
 	assert.equal(writes.length, Math.ceil(5000 / WRITE_CHUNK));
 	await fs.writeFile("EMPTY.BIN", new Uint8Array(0));
-	assert.equal(dev.get("EMPTY.BIN").length, 0);
+	assert.equal(dev.get("EMPTY.BIN")?.length, 0);
 	assert.ok(dev.slots.every((s) => !s.open));
 	fs.close();
 });
@@ -143,7 +145,7 @@ test("the open-file limit: a fifth open closes the least recently used, and its 
 	const dev = new FakeDeluge({ "A.BIN": bytes(3000) });
 	const fs = client(dev);
 	await fs.connect();
-	const fids = [];
+	const fids: number[] = [];
 	for (let i = 0; i < 5; i++) fids.push((await fs.request("open", { path: "/A.BIN", write: 0 })).body.fid);
 	assert.deepEqual(fids, [1, 2, 3, 4, 5]);
 	const r = await fs.request("read", { fid: 1, addr: 0, size: 10 });
@@ -156,7 +158,7 @@ test("the open-file limit: a fifth open closes the least recently used, and its 
 	assert.equal(bad.err, FR.NO_FILE);
 	const junk = await fs.request("read", { fid: 6, addr: 100, size: 10 });
 	assert.equal(junk.body.err, FR.INVALID_OBJECT);
-	assert.equal(junk.data.length, 10, "the firmware sends bytes even with an error");
+	assert.equal(junk.data?.length, 10, "the firmware sends bytes even with an error");
 	fs.close();
 });
 
@@ -170,7 +172,7 @@ test("readFile reports an evicted handle as an error, not as data", async () => 
 		if (op === "read" && ++n === 2) for (let i = 0; i < 4; i++) dev.op_open(1, { path: "/A.BIN", write: 0 });
 		return null;
 	};
-	await assert.rejects(fs.readFile("A.BIN"), (e) => e.code === FR.NOT_ENABLED && /at most 4 open/.test(e.message));
+	await assert.rejects(fs.readFile("A.BIN"), (e: SysexFsError) => e.code === FR.NOT_ENABLED && /at most 4 open/.test(e.message));
 	fs.close();
 });
 
@@ -238,13 +240,13 @@ test("a firmware without sessions: falls back to the default ids", async () => {
 test("rename never replaces; delete, mkdir and their errors", async () => {
 	const dev = new FakeDeluge({ "A.BIN": bytes(10, 1), "B.BIN": bytes(10, 2), "D/X.BIN": bytes(1) });
 	const fs = client(dev);
-	await assert.rejects(fs.rename("A.BIN", "b.bin"), (e) => e.code === FR.EXIST);
+	await assert.rejects(fs.rename("A.BIN", "b.bin"), (e: SysexFsError) => e.code === FR.EXIST);
 	assert.deepEqual(dev.get("B.BIN"), bytes(10, 2));
-	await assert.rejects(fs.delete("D"), (e) => e.code === FR.DENIED);
-	await assert.rejects(fs.delete("NOPE"), (e) => e.code === FR.NO_FILE);
+	await assert.rejects(fs.delete("D"), (e: SysexFsError) => e.code === FR.DENIED);
+	await assert.rejects(fs.delete("NOPE"), (e: SysexFsError) => e.code === FR.NO_FILE);
 	await assert.rejects(fs.delete("/"), /card root/);
 	await fs.mkdir("NEWDIR");
-	await assert.rejects(fs.mkdir("NEWDIR"), (e) => e.code === FR.EXIST);
+	await assert.rejects(fs.mkdir("NEWDIR"), (e: SysexFsError) => e.code === FR.EXIST);
 	await fs.delete("D/X.BIN");
 	await fs.delete("D");
 	assert.deepEqual(Object.keys(dev.snapshot()).sort(), ["A.BIN", "B.BIN"]);
@@ -263,7 +265,7 @@ test("many requests in flight with lost replies: ids are never shared, nothing h
 	dev.fault = ({ op, n }) => (op === "read" && n % 3 === 0 ? "dropReply" : null);
 	// replies come in bursts (several in one socket read), as over USB
 	const deliver = dev.listeners;
-	let burst = [];
+	let burst: Uint8Array[] = [];
 	dev.listeners = new Set([(m) => burst.push(m)]);
 	const flush = setInterval(() => {
 		const b = burst;
@@ -303,7 +305,7 @@ test("three requests started together with two free ids: each gets its own id an
 	const fs = client(dev, { session: false });
 	await fs.connect();
 	for (const id of [3, 4, 5, 6, 7]) fs.quarantine.set(id, performance.now() + 60_000);
-	const sent = [];
+	const sent: number[] = [];
 	const send = dev.transport().send;
 	fs.t.send = (m) => (sent.push(m[6]), send(m));
 	const replies = await Promise.all([fs.request("ping", {}), fs.request("ping", {}), fs.request("ping", {})]);

@@ -4,9 +4,10 @@ import { packageFromFiles } from "../lib/package.ts";
 import { analyze, otherSongUsers } from "../lib/analyze.ts";
 import { exampleFiles } from "../lib/example.ts";
 import { checkSession } from "../lib/session.ts";
-import { makeWav, chunk, smplBody, stereoNoise, fromLatin1 } from "./helpers.js";
+import { makeWav, chunk, smplBody, stereoNoise, fromLatin1, must } from "./helpers.ts";
+import type { DevicePackage, Package } from "../lib/types.ts";
 
-const mem = (files) =>
+const mem = (files: Record<string, string | Uint8Array>) =>
 	packageFromFiles(
 		Object.entries(files).map(([name, data]) => ({
 			name,
@@ -15,7 +16,7 @@ const mem = (files) =>
 		})),
 	);
 
-const synthSong = (paths) => `<?xml version="1.0" encoding="UTF-8"?>
+const synthSong = (paths: string[]) => `<?xml version="1.0" encoding="UTF-8"?>
 <song firmwareVersion="c1.3.0" earliestCompatibleFirmware="4.1.0-alpha">
 	<instruments>
 ${paths
@@ -34,7 +35,11 @@ ${paths
 const dual = () => makeWav({ frames: stereoNoise(3, 400).map((f) => [f[0], f[0]]) });
 const noYield = { yieldEvery: async () => {} };
 
-async function open(files, song = Object.keys(files).find((p) => /^SONGS\/[^/]+\.xml$/i.test(p)), opts) {
+async function open(
+	files: Record<string, string | Uint8Array>,
+	song = must(Object.keys(files).find((p) => /^SONGS\/[^/]+\.xml$/i.test(p)), "a song"),
+	opts?: { reserved?: ReadonlySet<string> },
+) {
 	const pkg = mem(files);
 	const a = await analyze(pkg, song, noYield);
 	return checkSession(pkg, a, opts);
@@ -61,7 +66,7 @@ test("the song name the page promises is the one the planner writes, when an ope
 
 test("the fixes start ticked as the rules say; a format fix comes with any other fix on its file and can't be unticked", async () => {
 	const s = await example();
-	const hat = (rule) => s.fixes.find((f) => f.rule === rule && f.file === "SAMPLES/DEMO/Hat float.wav");
+	const hat = (rule: string) => s.fixes.find((f) => f.rule === rule && f.file === "SAMPLES/DEMO/Hat float.wav");
 	for (const f of s.fixes) assert.equal(s.isTicked(f.id), f.defaultOn, f.id);
 
 	// Hat float.wav: 16-bit and format fixes. Untick both: the format fix comes back while 16-bit is ticked.
@@ -90,7 +95,7 @@ test("the fixes start ticked as the rules say; a format fix comes with any other
 
 test("the size estimate is the size the planner writes", async () => {
 	const s = await example();
-	const check = async (label) => {
+	const check = async (label: string) => {
 		const out = await s.build(noYield);
 		const sizes = new Map(out.entries.map((e) => [e.name, e.data.length]));
 		const changes = out.changes.filter((c) => c.fixes.length);
@@ -100,7 +105,7 @@ test("the size estimate is the size the planner writes", async () => {
 		for (const f of unchanged) assert.equal(s.sizeOf(f.path), f.size, `${label}: ${f.path} unchanged`);
 		const { before, after } = s.summary();
 		assert.equal(before, [...s.analysis.files.values()].reduce((n, f) => n + f.size, 0));
-		assert.equal(after, [...s.analysis.files.values()].reduce((n, f) => n + (sizes.get(changes.find((c) => c.from === f.path)?.to) ?? f.size), 0));
+		assert.equal(after, [...s.analysis.files.values()].reduce((n, f) => n + (sizes.get(changes.find((c) => c.from === f.path)?.to ?? "") ?? f.size), 0));
 	};
 	await check("default fixes");
 	for (const f of s.fixes) s.tick(f.id, true);
@@ -109,9 +114,9 @@ test("the size estimate is the size the planner writes", async () => {
 	// a kept smpl chunk, and an odd-length data chunk (24-bit mono, an odd number of frames) padded to even
 	const odd = makeWav({ frames: stereoNoise(5, 4801, -8000000, 8000000).map((f) => [f[0]]), bits: 24, rate: 48000, before: [chunk("smpl", smplBody({ rate: 48000, loops: [[100, 4000]] }))] });
 	const t = await open({ "SONGS/O.XML": synthSong(["SAMPLES/odd.wav"]), "SAMPLES/odd.wav": odd });
-	t.tick(t.fixes.find((f) => f.rule === "F-bits").id, false);
+	t.tick(must(t.fixes.find((f) => f.rule === "F-bits")).id, false);
 	const out = await t.build(noYield);
-	const conv = out.entries.find((e) => e.kind === "converted");
+	const conv = must(out.entries.find((e) => e.kind === "converted"));
 	assert.equal(conv.data.length % 2, 0);
 	assert.equal(t.sizeOf("SAMPLES/odd.wav"), conv.data.length);
 });
@@ -119,7 +124,7 @@ test("the size estimate is the size the planner writes", async () => {
 test("the replace options: the samples the planner replaces, and what that does", async () => {
 	const s = await example();
 	assert.deepEqual(s.replaceEffects(), { samples: [], resampled: [], soundChanged: [], otherSongs: null });
-	s.tick(s.fixes.find((f) => f.rule === "F-mono-side").id, true); // Kick left.wav: moves it to the centre
+	s.tick(must(s.fixes.find((f) => f.rule === "F-mono-side")).id, true); // Kick left.wav: moves it to the centre
 	s.setReplace({ replaceSamples: true });
 	const e = s.replaceEffects();
 	const out = await s.build(noYield);
@@ -141,7 +146,7 @@ test("reading the other songs adds who else uses the samples and keeps the choic
 		"SAMPLES/t.wav": makeWav({ frames: stereoNoise(4, 300).map((f) => [f[0]]), rate: 48000, bits: 24 }),
 	};
 	const s = await open(files, "SONGS/A.XML");
-	const bits = s.fixes.find((f) => f.rule === "F-bits");
+	const bits = must(s.fixes.find((f) => f.rule === "F-bits"));
 	s.tick(bits.id, false);
 	const key = s.key();
 	const before = s.summary();
@@ -150,7 +155,7 @@ test("reading the other songs adds who else uses the samples and keeps the choic
 	assert.notEqual(s.summary(), before, "worked out again");
 	const shared = s.findings.filter((f) => f.rule === "A-shared");
 	assert.deepEqual(shared.map((f) => f.file), ["SAMPLES/k.wav"]);
-	assert.deepEqual([...s.otherUsers.get("SAMPLES/k.wav")], ["SONGS/B.XML"]);
+	assert.deepEqual([...must(s.otherUsers?.get("SAMPLES/k.wav"))], ["SONGS/B.XML"]);
 	assert.ok(s.summary().advice.some((g) => g.rule === "A-shared"));
 	s.setReplace({ replaceSamples: true });
 	assert.deepEqual(s.replaceEffects().otherSongs, ["SONGS/B.XML"]);
@@ -164,7 +169,7 @@ test("the summary: what the ticked fixes do, and what's left over", async () => 
 	assert.ok(!sum.lighter.includes("SAMPLES/DEMO/Snare.wav"));
 	assert.deepEqual(sum.left, { missing: 1, stuck: 0, unticked: 0 });
 	assert.deepEqual(sum.changesSound, []);
-	const snare = s.fixes.find((f) => f.restores);
+	const snare = must(s.fixes.find((f) => f.restores));
 	s.tick(snare.id, false);
 	assert.deepEqual(s.summary().left, { missing: 1, stuck: 0, unticked: 1 });
 	assert.deepEqual(s.summary().restored, []);
@@ -176,9 +181,11 @@ test("a missing sample says where it's missing from: the card, over USB", async 
 	const pkg = mem({ "SONGS/M.XML": synthSong(["SAMPLES/gone.wav"]) });
 	const a = await analyze(pkg, "SONGS/M.XML", noYield);
 	assert.equal(a.onCard, false);
-	assert.match(checkSession(pkg, a).findings.find((f) => f.rule === "E-missing").message, /in what you opened/);
-	const card = { ...pkg, device: true };
+	assert.match(must(checkSession(pkg, a).findings.find((f) => f.rule === "E-missing")).message, /in what you opened/);
+	// A files package that says it's the card: device is all analyze() and the rules read of it (no prepare, so no
+	// listing), so the rest of a device package isn't needed.
+	const card: Package = { ...pkg, device: true } as unknown as DevicePackage;
 	const b = await analyze(card, "SONGS/M.XML", noYield);
 	assert.equal(b.onCard, true);
-	assert.match(checkSession(card, b).findings.find((f) => f.rule === "E-missing").message, /isn't on the card/);
+	assert.match(must(checkSession(card, b).findings.find((f) => f.rule === "E-missing")).message, /isn't on the card/);
 });

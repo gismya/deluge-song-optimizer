@@ -1,16 +1,17 @@
 // Builds a test song package from the fixtures: the firmware-saved kit_song.XML with generated WAVs, and (with
-// extras) the example song DEMO from lib/example.js, which trips nearly every check.
+// extras) the example song DEMO from lib/example.ts, which trips nearly every check.
 //
-//   node tools/make_test_package.js OUT.zip [--small]
+//   node tools/make_test_package.ts OUT.zip [--small]
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { writeZip } from "../lib/zip.ts";
 import { exampleFiles } from "../lib/example.ts";
-import { makeWav, chunk, smplBody, stereoNoise, Rng } from "../test/helpers.js";
+import { makeWav, chunk, smplBody, stereoNoise, Rng } from "../test/helpers.ts";
+import type { Frame } from "../test/helpers.ts";
 
 const D = "SAMPLES/MONOTEST";
 
-function monoNoise(seed, n) {
+function monoNoise(seed: number, n: number): Frame[] {
 	const rng = new Rng(seed);
 	return Array.from({ length: n }, () => [rng.next(-20000, 20000)]);
 }
@@ -55,7 +56,7 @@ export function buildTestPackage({ longFrames = 6000640, extras = false } = {}) 
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const out = process.argv[2];
 	if (!out) {
-		console.error("usage: node tools/make_test_package.js OUT.zip [--small]");
+		console.error("usage: node tools/make_test_package.ts OUT.zip [--small]");
 		process.exit(2);
 	}
 	const small = process.argv.includes("--small");

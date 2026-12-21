@@ -2,6 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { releaseSamples, decaySamples, voiceModel, simulate, estimateVoices, soundRecords, tailOf } from "../lib/load.ts";
 import { scanSong, rowNotes, parseXml } from "../lib/songxml.ts";
+import { parseAudio } from "../lib/audio.ts";
+import type { SoundVoicing } from "../lib/load.ts";
+import type { AnalysisFile, Note, XmlNode } from "../lib/types.ts";
+
+// A complete AudioInfo with these fields (the rest as for an empty file)
+const info = (fields: Partial<AnalysisFile["info"]>): AnalysisFile["info"] => ({ ...parseAudio(new Uint8Array(0)), ...fields });
 
 test("release times follow the firmware's table: shortest ~6 ms, middle ~2.4 s, longest ~27 s", () => {
 	assert.ok(Math.abs(releaseSamples(-2147483648) - 256.5) < 1);
@@ -11,8 +17,8 @@ test("release times follow the firmware's table: shortest ~6 ms, middle ~2.4 s, 
 });
 
 test("note hex: position and length from every per-note width", () => {
-	const row = (attr) => parseXml(`<noteRow ${attr}/>`).roots[0];
-	const hex = (pos, len) => pos.toString(16).padStart(8, "0") + len.toString(16).padStart(8, "0") + "40" + "40" + "14" + "0000" + "00";
+	const row = (attr: string): XmlNode => parseXml(`<noteRow ${attr}/>`).roots[0];
+	const hex = (pos: number, len: number) => pos.toString(16).padStart(8, "0") + len.toString(16).padStart(8, "0") + "40" + "40" + "14" + "0000" + "00";
 	assert.deepEqual(rowNotes(row(`noteDataWithSplitProb="0x${hex(0, 24)}${hex(96, 24)}"`)), [
 		[0, 24],
 		[96, 24],
@@ -21,10 +27,10 @@ test("note hex: position and length from every per-note width", () => {
 	assert.deepEqual(rowNotes(parseXml("<noteRow><notes><note pos='48' length='6'/></notes></noteRow>").roots[0]), [[48, 6]]);
 });
 
-const synth = (more = {}) => ({ oscTypes: ["saw"], loopModes: [], polyphonic: "poly", mode: "subtractive", maxVoices: null, arp: false, env: { release: -2147483648 }, ...more });
+const synth = (more: SoundVoicing = {}): SoundVoicing => ({ oscTypes: ["saw"], loopModes: [], polyphonic: "poly", mode: "subtractive", maxVoices: null, arp: false, env: { release: -2147483648 }, ...more });
 
 test("POLY overlaps long releases up to MAX VOICES; AUTO cuts the releasing ones", () => {
-	const notes = Array.from({ length: 4 }, (_, i) => [i * 1000, 100]);
+	const notes = Array.from({ length: 4 }, (_, i): Note => [i * 1000, 100]);
 	const longRelease = { env: { release: 0 } }; // ~2.4 s, far past the 4000-sample loop
 	const poly = simulate(notes, 4000, voiceModel(synth(longRelease), null));
 	assert.equal(poly.peak, 8, "capped at the default 8");
@@ -65,15 +71,17 @@ test("estimateVoices: a kit row and a synth from a song's clips, by section", ()
 	</sessionClips>
 </song>`;
 	const scan = scanSong(song);
-	const files = new Map([["SAMPLES/h.wav", { info: { container: "wav", rate: 44100, frames: 1000, channels: 1, bits: 16, dataOffset: 44, formatTag: 1 } }]]);
-	const refs = scan.refs.map((r) => ({ ...r, resolved: r.path }));
+	const files = new Map([["SAMPLES/h.wav", { info: info({ container: "wav", rate: 44100, frames: 1000, channels: 1, bits: 16, dataOffset: 44, formatTag: 1 }) }]]);
+	const refs = scan.refs.map((r) => ({ ...r, resolved: r.path, viaFallback: false }));
 	const est = estimateVoices({ scan, sounds: scan.sounds, refs, files, audioClips: scan.audioClips });
+	assert.ok(est);
 	const pad = est.sounds.find((s) => s.name === "PAD");
 	const hat = est.sounds.find((s) => s.name === "HAT");
+	assert.ok(pad && hat);
 	assert.equal(pad.peak, 8, "two notes a loop and a 2.4 s release over a 0.2 s loop: the tails pile up to MAX VOICES");
-	assert.ok(hat.avg > 0 && hat.peak === 1);
-	assert.equal(est.busiest.section, 1);
-	assert.ok(Math.abs(est.busiest.avg - (pad.avg + hat.avg)) < 1e-9);
+	assert.ok(hat.avg! > 0 && hat.peak === 1);
+	assert.equal(est.busiest?.section, 1);
+	assert.ok(Math.abs(est.busiest!.avg - (pad.avg! + hat.avg!)) < 1e-9);
 });
 
 test("sustain 0: note-offs are ignored, so the voice plays its whole decay, unless the arpeggiator is on", () => {
@@ -94,7 +102,7 @@ test("envelope knobs reach the lookup at a quarter scale (the patcher's 2^30 ran
 });
 
 test("estimateVoices: a track plays one clip at a time, so a section counts a sound's busiest clip, not the sum", () => {
-	const clip = (rows) => `<instrumentClip instrumentPresetName="PAD" length="96" section="0"><noteRows>${rows}</noteRows></instrumentClip>`;
+	const clip = (rows: string) => `<instrumentClip instrumentPresetName="PAD" length="96" section="0"><noteRows>${rows}</noteRows></instrumentClip>`;
 	const row = '<noteRow y="60" noteData="0x00000000000000604014"/>'; // one note held the whole loop
 	const song = `<song timePerTimerTick="100" timerTickFraction="0">
 	<instruments><sound presetName="PAD" polyphonic="poly"><osc1 type="saw"/></sound></instruments>
@@ -102,7 +110,7 @@ test("estimateVoices: a track plays one clip at a time, so a section counts a so
 </song>`;
 	const scan = scanSong(song);
 	const est = estimateVoices({ scan, sounds: scan.sounds, audioClips: [], refs: [], files: new Map() });
-	assert.ok(Math.abs(est.busiest.avg - 2) < 0.1, `the two-note clip alone (plus its short release), not 1 + 2 (got ${est.busiest.avg})`);
+	assert.ok(Math.abs(est!.busiest!.avg - 2) < 0.1, `the two-note clip alone (plus its short release), not 1 + 2 (got ${est!.busiest!.avg})`);
 });
 
 // One record per sound (soundRecords): what plays, its tail, its voices and its stereo files, read by the rules and the
@@ -125,10 +133,10 @@ const kitSong = `<song timePerTimerTick="100" timerTickFraction="0">
 		</instrumentClip>
 	</sessionClips>
 </song>`;
-const mono = { info: { container: "wav", rate: 44100, frames: 1000, channels: 1, bits: 16, dataOffset: 44, formatTag: 1 } };
-const analysisOf = (song, files) => {
+const mono = { info: info({ container: "wav", rate: 44100, frames: 1000, channels: 1, bits: 16, dataOffset: 44, formatTag: 1 }) };
+const analysisOf = (song: string, files: Map<string, Pick<AnalysisFile, "info">>) => {
 	const scan = scanSong(song);
-	return { scan, sounds: scan.sounds, audioClips: scan.audioClips, refs: scan.refs.map((r) => ({ ...r, resolved: r.active ? r.path : null })), files };
+	return { scan, sounds: scan.sounds, audioClips: scan.audioClips, refs: scan.refs.map((r) => ({ ...r, resolved: r.active ? r.path : null, viaFallback: false })), files };
 };
 
 test("plays: a note in a row that isn't muted; a row whose notes are all muted plays nothing but isn't empty", () => {
@@ -137,7 +145,7 @@ test("plays: a note in a row that isn't muted; a row whose notes are all muted p
 	assert.deepEqual([kick.plays, kick.hasNotes], [true, true]);
 	assert.deepEqual([rim.plays, rim.hasNotes], [false, true], "a muted row plays nothing (note_row.cpp:2153), but deleting it loses notes");
 	assert.deepEqual([cowb.plays, cowb.hasNotes], [false, false]);
-	assert.ok(kick.peak === 1 && kick.avg > 0);
+	assert.ok(kick.peak === 1 && kick.avg! > 0);
 	assert.deepEqual([rim.avg, rim.peak], [0, 0], "no voices from a muted row");
 });
 

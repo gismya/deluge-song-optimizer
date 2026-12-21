@@ -658,7 +658,7 @@ export const RULES: Rule[] = [
  * A finding about a sound no clip plays (no notes, or only in muted rows): it costs no voices, so the page leaves it
  * out of its card. records: soundRecords(analysis).
  */
-export const leftOut = (records: readonly SoundRecord[], f: Finding): boolean => f.kind === "advice" && f.sound != null && records[f.sound]?.plays === false;
+export const leftOut = (records: readonly Pick<SoundRecord, "plays">[], f: Finding): boolean => f.kind === "advice" && f.sound != null && records[f.sound]?.plays === false;
 
 /**
  * Run every rule, in the table's order. Returns findings with {id, rule, kind, title, cite, ...detected fields}.

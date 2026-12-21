@@ -11,7 +11,7 @@
 
 import { decodable } from "./analyze.ts";
 import { playsNotes } from "./songxml.ts";
-import type { AnalysisFile, AudioClipInfo, AudioClipVoices, ResolvedRef, SongScan, Note, Section, Sound, SoundRecord, Tail, VoiceEstimate, VoiceModel } from "./types.ts";
+import type { AnalysisFile, AudioClipInfo, AudioClipVoices, Envelope, ResolvedRef, SongScan, Note, Section, Sound, SoundRecord, Tail, VoiceEstimate, VoiceModel } from "./types.ts";
 
 /** What the voice estimate reads of an analysis (an Analysis is one). */
 export interface VoiceSource {
@@ -22,8 +22,10 @@ export interface VoiceSource {
 	audioClips: readonly Pick<AudioClipInfo, "name" | "section">[];
 }
 
-/** What the voice model reads of a sound; a missing field counts as unset. */
-export type SoundVoicing = Partial<Pick<Sound, "env" | "release" | "arp" | "oscTypes" | "loopModes" | "mode" | "polyphonic" | "maxVoices">>;
+/** What the voice model reads of a sound (a Sound is one); a missing field counts as unset. */
+export type SoundVoicing = Partial<Pick<Sound, "release" | "arp" | "oscTypes" | "loopModes" | "mode" | "polyphonic" | "maxVoices">> & {
+	env?: Partial<Envelope>;
+};
 
 const SR = 44100;
 const PARAM_MIN = -2147483648;

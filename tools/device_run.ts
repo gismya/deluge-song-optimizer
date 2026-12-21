@@ -2,11 +2,11 @@
 // (default fixes) -> write back. The transport is a raw MIDI byte stream on a UNIX socket: delugemu's USB-MIDI chardev
 // (tools/emu_usb_check.py) or tools/midi_socket_bridge.py in front of a real Deluge.
 //
-//   node tools/device_run.mjs (--socket PATH | --udp LISTEN:SEND) [--song SONGS/X.XML] [--seed] [--cleanup] [--json OUT]
+//   node tools/device_run.ts (--socket PATH | --udp LISTEN:SEND) [--song SONGS/X.XML] [--seed] [--cleanup] [--json OUT]
 //
 // --udp is delugemu's DIN port bridged to UDP (the same SysEx file handler, smaller blocks).
 //
-// --seed uploads the test package first (tools/make_test_package.js, moved to SONGS/OPTIMIZER_TEST.XML and
+// --seed uploads the test package first (tools/make_test_package.ts, moved to SONGS/OPTIMIZER_TEST.XML and
 // SAMPLES/OPTIMIZER_TEST/) and refuses if any of those names exist. --cleanup deletes every file the run wrote
 // (seeded and optimized), then the test folder, and lists the folders. Prints a JSON summary.
 
@@ -19,27 +19,52 @@ import { analyze, otherSongUsers } from "../lib/analyze.ts";
 import { runRules } from "../lib/rules.ts";
 import { buildOptimized } from "../lib/planner.ts";
 import { writePlan, writeToDevice } from "../lib/writeback.ts";
-import { buildTestPackage } from "./make_test_package.js";
+import { buildTestPackage } from "./make_test_package.ts";
+import type { SessionInfo, SysexFsOptions, Transport } from "../lib/sysexfs.ts";
+
+/** A transport this script opened, so it can close it. */
+type LinkTransport = Transport & { close(): void };
+
+/** What the run prints as JSON. */
+interface Summary {
+	connectedAfterS: number;
+	session: SessionInfo | null | undefined;
+	seed?: { files: number; bytes: number; seconds: number; bytesPerS: number };
+	list?: { songs: number; seconds: number };
+	analyze?: { files: number; bytesRead: number; seconds: number; sampleBytes: number };
+	others?: { songs: number; bytes: number; seconds: number; shared: [string, string[]][] };
+	findings?: string[];
+	optimize?: { bytesRead: number; seconds: number; songName: string };
+	write?: { files: string[]; bytes: number; seconds: number; bytesPerS: number };
+	plan?: { path: string; size: number }[];
+	readSpeed?: { path: string; bytes: number; seconds: number; bytesPerS: number };
+	cleanup?: { deleted: string[]; songsNow: string[]; samplesNow: string[] };
+	stats?: SysexFs["stats"];
+}
 
 const args = process.argv.slice(2);
-const opt = (name, dflt = null) => (args.includes(name) ? args[args.indexOf(name) + 1] : dflt);
-const flag = (name) => args.includes(name);
-const log = (...a) => console.error("[device_run]", ...a);
+function opt(name: string): string | null;
+function opt<D>(name: string, dflt: D): string | D;
+function opt(name: string, dflt: unknown = null): unknown {
+	return args.includes(name) ? args[args.indexOf(name) + 1] : dflt;
+}
+const flag = (name: string) => args.includes(name);
+const log = (...a: unknown[]) => console.error("[device_run]", ...a);
 
 const TEST_SONG = "SONGS/OPTIMIZER_TEST.XML";
 const TEST_DIR = "SAMPLES/OPTIMIZER_TEST";
 
-function socketTransport(path) {
+function socketTransport(path: string): Promise<LinkTransport> {
 	return new Promise((resolve, reject) => {
 		const sock = net.connect(path);
 		const framer = new SysexFramer();
-		const listeners = new Set();
+		const listeners = new Set<(msg: Uint8Array) => void>();
 		sock.on("data", (buf) => framer.push(buf).forEach((m) => listeners.forEach((cb) => cb(m))));
 		sock.once("error", reject);
 		sock.once("connect", () =>
 			resolve({
-				send: (bytes) => sock.write(Buffer.from(bytes)),
-				onMessage: (cb) => (listeners.add(cb), () => listeners.delete(cb)),
+				send: (bytes: Uint8Array) => sock.write(Buffer.from(bytes)),
+				onMessage: (cb: (msg: Uint8Array) => void) => (listeners.add(cb), () => listeners.delete(cb)),
 				close: () => sock.destroy(),
 			}),
 		);
@@ -47,18 +72,18 @@ function socketTransport(path) {
 }
 
 // delugemu's DIN port on UDP (run.sh --midi udp:127.0.0.1:LISTEN@127.0.0.1:SEND): we take LISTEN, send to SEND.
-function udpTransport(spec) {
+function udpTransport(spec: string): Promise<LinkTransport> {
 	const [listen, send] = spec.split(":").map(Number);
 	return new Promise((resolve, reject) => {
 		const sock = dgram.createSocket("udp4");
 		const framer = new SysexFramer();
-		const listeners = new Set();
+		const listeners = new Set<(msg: Uint8Array) => void>();
 		sock.on("message", (buf) => framer.push(buf).forEach((m) => listeners.forEach((cb) => cb(m))));
 		sock.once("error", reject);
 		sock.bind(listen, "127.0.0.1", () =>
 			resolve({
-				send: (bytes) => sock.send(Buffer.from(bytes), send, "127.0.0.1"),
-				onMessage: (cb) => (listeners.add(cb), () => listeners.delete(cb)),
+				send: (bytes: Uint8Array) => sock.send(Buffer.from(bytes), send, "127.0.0.1"),
+				onMessage: (cb: (msg: Uint8Array) => void) => (listeners.add(cb), () => listeners.delete(cb)),
 				close: () => sock.close(),
 			}),
 		);
@@ -66,24 +91,24 @@ function udpTransport(spec) {
 }
 
 // --trace FILE: every message both ways, its JSON part only, with the time since start
-function traced(t, file) {
+function traced(t: LinkTransport, file: string): LinkTransport {
 	const t0 = Date.now();
-	const text = (m) => {
+	const text = (m: Uint8Array | ArrayLike<number>) => {
 		let s = "";
 		for (let i = 5; i < m.length && m[i] !== 0 && m[i] !== 0xf7 && s.length < 160; i++) s += i < 7 ? `${m[i]} ` : String.fromCharCode(m[i]);
 		return `${s.replace(/\s+/g, " ")} [${m.length} B]`;
 	};
-	const line = (dir, m) => appendFileSync(file, `${((Date.now() - t0) / 1000).toFixed(3)} ${dir} ${text(m)}\n`);
+	const line = (dir: string, m: Uint8Array | ArrayLike<number>) => appendFileSync(file, `${((Date.now() - t0) / 1000).toFixed(3)} ${dir} ${text(m)}\n`);
 	return {
 		...t,
-		send: (m) => (line(">", m), t.send(m)),
-		onMessage: (cb) => t.onMessage((m) => (line("<", m), cb(m))),
+		send: (m: Uint8Array) => (line(">", m), t.send(m)),
+		onMessage: (cb: (msg: Uint8Array | ArrayLike<number>) => void) => t.onMessage((m) => (line("<", m), cb(m))),
 	};
 }
 
-const linkOptions = () => (opt("--udp") ? DIN_OPTIONS : {});
+const linkOptions = (): SysexFsOptions => (opt("--udp") ? DIN_OPTIONS : {});
 
-async function waitForDeluge(transport, timeoutS) {
+async function waitForDeluge(transport: Transport, timeoutS: number): Promise<SysexFs> {
 	const until = Date.now() + timeoutS * 1000;
 	// a booting firmware: ping without a session until it answers, then connect for real
 	for (;;) {
@@ -111,15 +136,19 @@ async function waitForDeluge(transport, timeoutS) {
 	}
 }
 
-const latin1 = (b) => Array.from(b, (x) => String.fromCharCode(x)).join("");
-const secs = (t0) => (Date.now() - t0) / 1000;
+const latin1 = (b: Uint8Array) => Array.from(b, (x) => String.fromCharCode(x)).join("");
+const secs = (t0: number) => (Date.now() - t0) / 1000;
 
 async function main() {
-	let transport = opt("--udp") ? await udpTransport(opt("--udp")) : await socketTransport(opt("--socket"));
-	if (opt("--trace")) transport = traced(transport, opt("--trace"));
+	const udp = opt("--udp");
+	const socket = opt("--socket");
+	if (!udp && !socket) throw new Error("--socket PATH or --udp LISTEN:SEND is needed");
+	let transport = udp ? await udpTransport(udp) : await socketTransport(socket ?? "");
+	const trace = opt("--trace");
+	if (trace) transport = traced(transport, trace);
 	const t0 = Date.now();
 	const fs = await waitForDeluge(transport, Number(opt("--boot-timeout", 120)));
-	const summary = { connectedAfterS: secs(t0), session: fs.session };
+	const summary: Summary = { connectedAfterS: secs(t0), session: fs.session };
 	if (flag("--heartbeat"))
 		setInterval(
 			() => log(`heartbeat: pending ${JSON.stringify([...fs.pending.keys()])} quarantine ${JSON.stringify([...fs.quarantine])} stats ${JSON.stringify(fs.stats)}`),
@@ -127,7 +156,7 @@ async function main() {
 		).unref();
 	log(`connected after ${summary.connectedAfterS.toFixed(1)} s, session ${JSON.stringify(fs.session)}`);
 
-	const seeded = [];
+	const seeded: string[] = [];
 	let song = opt("--song", TEST_SONG);
 	if (flag("--seed")) {
 		song = TEST_SONG;
@@ -147,7 +176,7 @@ async function main() {
 		log(`seeded ${files.length} files, ${bytes} bytes in ${secs(t).toFixed(1)} s`);
 	}
 
-	let written = [];
+	let written: string[] = [];
 	try {
 		let t = Date.now();
 		const pkg = await packageFromDevice(fs);
@@ -197,7 +226,7 @@ async function main() {
 				try {
 					await fs.delete(p);
 				} catch (e) {
-					log(`couldn't delete ${p}: ${e.message}`);
+					log(`couldn't delete ${p}: ${e instanceof Error ? e.message : String(e)}`);
 				}
 			}
 			try {
@@ -217,7 +246,8 @@ async function main() {
 		transport.close();
 	}
 	const json = JSON.stringify(summary, null, 1);
-	if (opt("--json")) writeFileSync(opt("--json"), json);
+	const jsonOut = opt("--json");
+	if (jsonOut) writeFileSync(jsonOut, json);
 	console.log(json);
 }
 

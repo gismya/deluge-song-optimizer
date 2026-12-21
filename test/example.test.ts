@@ -22,14 +22,17 @@ test("the example song trips every check a single song can", async () => {
 		cant,
 	);
 	// a fix's box starts as its rule says (the help page shows `ticked`)
-	for (const f of findings.filter((x) => x.kind === "fix")) assert.equal(f.defaultOn, RULES.find((r) => r.id === f.rule).ticked, f.id);
-	assert.deepEqual(findings.find((f) => f.rule === "A-unused-rows").detail, "8 of 14 rows: VOX_HOOK_D3, VOX_HOOK_D4, VOX_HOOK_D5 and 5 more");
+	for (const f of findings.filter((x) => x.kind === "fix")) assert.equal(f.defaultOn, RULES.find((r) => r.id === f.rule)?.ticked, f.id);
+	const unused = findings.find((f) => f.rule === "A-unused-rows");
+	assert.ok(unused?.kind === "advice");
+	assert.deepEqual(unused.detail, "8 of 14 rows: VOX_HOOK_D3, VOX_HOOK_D4, VOX_HOOK_D5 and 5 more");
 });
 
 test("the example song has notes the voice estimate counts", async () => {
 	const v = estimateVoices(await example());
+	assert.ok(v?.busiest);
 	assert.ok(v.busiest.avg > 5, `busiest ${v.busiest.avg}`);
-	assert.equal(v.sounds.find((s) => s.name === "PAD & CO").peak, 8);
+	assert.equal(v.sounds.find((s) => s.name === "PAD & CO")?.peak, 8);
 });
 
 test("replacing samples: WAVs keep their names, an AIFF still gets a new .wav name", async () => {
