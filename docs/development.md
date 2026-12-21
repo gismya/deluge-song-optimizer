@@ -59,19 +59,29 @@ at `contrib/song_optimizer`. They use its emulator, its `./dbt` and its USB scri
 
 ## Adding a check
 
-Each check is one entry in the `RULES` table in `lib/rules.js`. The comment at the top of that file describes the
-fields:
+Each check is one entry in the `RULES` table in `lib/rules.js`, and nothing else needs adding. The comment at the top
+of that file describes the fields:
 
 - `id`, `kind` (`error`, `fix` or `advice`) and `title`;
 - `gist`, a dozen words, and `when`, what makes it fire;
 - `ticked`, for fixes: whether the box starts ticked;
+- `heavy`, for advice: the setting is heavy enough that voice priority matters ("Voice priority" fires on it);
 - `why`, `cite` (where in the firmware the rule comes from) and `learnMore`, a Deluge Community docs page that says
   more than the card does;
-- `detect(analysis)`, which returns the findings.
+- `detect(analysis, earlier)`, which returns the findings. `earlier` holds the findings of the rules above it.
 
-A fix finding adds `apply(op)`. The report and `help.html` both render from this table, and a test checks every rule
-has its help fields. Add the rule's id to `ADVICE_ORDER` in `app.js` for an advice card, and make the example song
-(`lib/example.js`) trip it.
+Where the entry sits is its order: errors, then fixes, then advice heaviest first. The page's advice cards and
+`help.html` list the checks in the table's order, so put an advice rule where its weight is. A rule marked `heavy`
+goes above "Voice priority", which reads its findings (a test checks).
+
+A fix finding adds `apply(op)`. An advice finding about one sound names it, `sound: i`, and one a fix takes care of
+alone names that fix's rule, `solvedBy` (its ticked fix on the finding's `file`). The report and `help.html` both
+render from this table, and a test checks every rule has its help fields. Make the example song (`lib/example.js`)
+trip a new rule.
+
+`lib/report.js` turns the findings, the sound records and the ticked fixes into the advice cards the page shows:
+`adviceGroups(findings, records, selected)` gives one group per check in table order, each case solved or not, the
+solved groups last, and how many findings it left out because their sound doesn't play. `app.js` only renders it.
 
 The settings come from the sound and from each clip that plays it: a synth clip's `soundParams`, a kit row's `noteRow`
 `soundParams`. That includes automation in either of the firmware's param forms (`0x` + value + nodes on 1.3, `1:` +
@@ -88,8 +98,9 @@ What a sound does in the song has one answer, its record: `soundRecords(analysis
 - `stereoFiles`: the stereo files it plays. Match files to a sound by its index, not its name: names repeat across
   kits.
 
-The page reads the same record. It leaves a sound that doesn't play out of the advice cards, so a rule that names
-`sound` doesn't need to check `plays` itself.
+The page reads the same record. It leaves a sound that doesn't play out of the advice cards (`leftOut` in
+`lib/rules.js`, used by `lib/report.js` and "Voice priority"), so a rule that names `sound` doesn't need to check
+`plays` itself.
 
 ## What the output is
 

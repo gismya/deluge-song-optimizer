@@ -169,12 +169,12 @@ test("audio clip stretched in real time: by rate, transpose or a length that doe
 		refs: clips.map((c) => ({ owner: "audioClip", path: c.path, resolved: c.path })),
 		files: new Map([file("FITS", 44100, 88200), file("SLOW", 44100, 92610), file("RATE", 48000, 96000), file("UP", 44100, 88200), file("LINKED", 44100, 92610), file("LINKEDUP", 44100, 88200)]),
 	};
-	const got = runRules(a).filter((f) => f.rule === "A-clip-stretch").map((f) => [f.subject, f.detail, f.onlyRate]);
+	const got = runRules(a).filter((f) => f.rule === "A-clip-stretch").map((f) => [f.subject, f.detail, f.solvedBy]);
 	assert.deepEqual(got, [
-		["audio clip SLOW", "SLOW.wav: 5% faster to fit the tempo", false],
-		["audio clip RATE", "RATE.wav: 48 kHz", true],
-		["audio clip UP", "UP.wav: transposed", false],
-		["audio clip LINKEDUP", "LINKEDUP.wav: transposed with PITCH/SPEED linked", false],
+		["audio clip SLOW", "SLOW.wav: 5% faster to fit the tempo", null],
+		["audio clip RATE", "RATE.wav: 48 kHz", "F-rate"], // the 44.1 kHz fix alone takes care of it
+		["audio clip UP", "UP.wav: transposed", null],
+		["audio clip LINKEDUP", "LINKEDUP.wav: transposed with PITCH/SPEED linked", null],
 	]);
 });
 
@@ -212,4 +212,33 @@ test("unison: the stereo files are the sound's own, even when another sound has 
 	const unison = runRules(a).filter((f) => f.rule === "A-unison");
 	assert.equal(unison.length, 1);
 	assert.deepEqual(unison[0].stereoFiles, []);
+});
+
+test("voice priority: only a heavy check's finding on a sound that plays counts", () => {
+	const playing = { clips: [{ section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] }] };
+	const priority = (sounds) => runRules(analysis(sounds)).filter((f) => f.rule === "A-priority").length;
+	// UNISON 2 is heavy, reverb isn't
+	assert.equal(priority([sound("BASS", { unison: 2, ...playing }), sound("PAD", playing)]), 1);
+	assert.equal(priority([sound("BASS", { unison: 2 }), sound("PAD", playing)]), 0, "the page leaves a sound no clip plays out of its cards");
+	assert.equal(priority([sound("BASS", { unison: 2, ...playing }), sound("PAD", { voicePriority: "2", ...playing })]), 0, "priorities differ already");
+	assert.equal(priority([sound("BASS", playing), sound("PAD", playing)]), 0, "nothing heavy");
+});
+
+test("every heavy check sits above voice priority, which reads their findings", () => {
+	const at = (id) => RULES.findIndex((r) => r.id === id);
+	const heavy = RULES.filter((r) => r.heavy);
+	assert.deepEqual(heavy.map((r) => r.id).sort(), ["A-drive", "A-dx7", "A-grain", "A-many-sounds", "A-poly", "A-timestretch", "A-unison"]);
+	for (const r of heavy) {
+		assert.equal(r.kind, "advice", r.id);
+		assert.ok(at(r.id) < at("A-priority"), r.id);
+	}
+});
+
+test("the rules table lists errors, then fixes, then advice heaviest first (the page's cards and help.html follow it)", () => {
+	const kinds = RULES.map((r) => r.kind);
+	assert.deepEqual(kinds, [...kinds].sort((x, y) => ["error", "fix", "advice"].indexOf(x) - ["error", "fix", "advice"].indexOf(y)));
+	assert.deepEqual(
+		RULES.filter((r) => r.kind === "advice").map((r) => r.id),
+		["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-arp-notes", "A-pitch-moves", "A-delay", "A-dx7", "A-grain", "A-drive", "A-filters", "A-reverb", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"],
+	);
 });

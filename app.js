@@ -5,6 +5,7 @@ import { packageFromFiles, packageFromDevice } from "./lib/package.js";
 import { analyze, otherSongUsers } from "./lib/analyze.js";
 import { runRules } from "./lib/rules.js";
 import { estimateVoices, soundRecords } from "./lib/load.js";
+import { adviceGroups as groupAdvice } from "./lib/report.js";
 import { buildOptimized, optSongName } from "./lib/planner.js";
 import { SysexFs } from "./lib/sysexfs.js";
 import { writePlan, writeToDevice, touchedFolders } from "./lib/writeback.js";
@@ -454,7 +455,6 @@ function choiceChanged() {
 
 function renderReport() {
 	const errors = findings.filter((f) => f.kind === "error");
-	const advice = findings.filter((f) => f.kind === "advice");
 	const fixes = fixFindings();
 	const sections = [h("div", { id: "verdict" })];
 	if (errors.length) sections.push(h("h3", {}, "Problems"), findingList(errors));
@@ -475,7 +475,7 @@ function renderReport() {
 	if (pkg.device) sections.push(otherSongsOffer());
 	sections.push(h("h3", {}, "Settings to look at on the Deluge"));
 	sections.push(
-		advice.length
+		adviceGroups().length
 			? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })]
 			: h("p", { class: "muted" }, "Nothing stands out."),
 	);
@@ -486,39 +486,19 @@ function renderReport() {
 	renderAdvice();
 }
 
-// Heaviest first: what costs every voice, then what costs per sound, then housekeeping.
-const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-arp-notes", "A-pitch-moves", "A-delay", "A-dx7", "A-grain", "A-drive", "A-filters", "A-reverb", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"];
-/** Advice a ticked fix already takes care of. */
-// an audio clip stretched only because its file isn't 44.1 kHz: the ticked rate fix takes care of it
-const solved = (f) => f.rule === "A-clip-stretch" && f.onlyRate && selected.has(`F-rate:${f.file}`);
-const stereoStill = (f) => f.stereoFiles?.some((p) => !fixFindings().some((x) => x.file === p && x.rule.startsWith("F-mono") && selected.has(x.id)));
-const openAdvice = () => findings.filter((f) => f.kind === "advice" && !solved(f));
+/** The advice cards, heaviest first (lib/report.js): what the ticked fixes take care of is solved and goes last. */
+const adviceGroups = () => groupAdvice(findings, soundRecords(analysis), selected);
+const openGroups = () => adviceGroups().filter((g) => !g.solved);
 
 // What the analysis knows about a finding's sound (lib/load.js soundRecords), or null.
 const recordOf = (f) => (f.sound != null && soundRecords(analysis)[f.sound]) || null;
-const silent = (f) => recordOf(f)?.plays === false;
-
-/** The advice, one group per setting: [{rule, title, gist, why, items, silent}], heaviest first, fully solved last. */
-function adviceGroups() {
-	const groups = new Map();
-	for (const f of findings.filter((x) => x.kind === "advice")) {
-		if (!groups.has(f.rule)) groups.set(f.rule, { rule: f.rule, title: f.title, gist: f.gist, why: f.why, learnMore: f.learnMore, items: [], silent: 0 });
-		// a sound no clip plays (no notes, or only in muted rows) costs no voices; "Kit rows with no notes" covers an empty row
-		if (silent(f)) groups.get(f.rule).silent++;
-		else groups.get(f.rule).items.push(f);
-	}
-	for (const [k, g] of groups) if (!g.items.length) groups.delete(k);
-	const rank = (g) => (g.items.every(solved) ? 100 : ADVICE_ORDER.indexOf(g.rule));
-	return [...groups.values()].sort((x, y) => rank(x) - rank(y));
-}
-const openSettings = () => adviceGroups().filter((g) => !g.items.every(solved)).length;
 
 // How many voices each sound plays, estimated from the song's notes (lib/load.js). It matched the Deluge's own count on
 // real songs; what one voice costs varies too much by sound to rank by it yet, so the page shows counts, not labels.
 const voices = () => (analysis ? estimateVoices(analysis) : null);
 const voiceCount = (v) => (v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
 function voicesOf(f) {
-	// a sound that doesn't play is left out of the cards (silent above); no count without a tempo or a voice
+	// a sound that doesn't play is left out of the cards (report.js); no count without a tempo or a voice
 	const s = recordOf(f);
 	if (!s?.plays || !s.peak) return null;
 	const arp = s.arp ? " + arpeggiator notes" : "";
@@ -540,23 +520,24 @@ let adviceOpen = null;
 function renderAdvice() {
 	if (!$("advice")) return;
 	const groups = adviceGroups();
-	adviceOpen ??= new Set(groups.filter((g) => !g.items.every(solved)).slice(0, 2).map((g) => g.rule));
-	$("advice-intro").textContent = openAdvice().length
+	adviceOpen ??= new Set(groups.filter((g) => !g.solved).slice(0, 2).map((g) => g.rule));
+	$("advice-intro").textContent = groups.some((g) => !g.solved)
 		? "Change these in the song on the Deluge. Heaviest first: open one to see what to do."
 		: "Nothing left to change: the ticked fixes take care of it.";
+	// the only fix a finding names as `solvedBy` so far is the 44.1 kHz one (A-clip-stretch)
 	const solvedTag = () => h("span", { class: "tag saves" }, "taken care of by the ticked 44.1 kHz fix");
-	const caseItem = (f) =>
+	const caseItem = ({ finding: f, solved, stillStereo }) =>
 		h(
 			"li",
-			{ class: solved(f) ? "solved" : null },
+			{ class: solved ? "solved" : null },
 			h("span", { class: "subject" }, f.subject),
 			f.detail ? h("span", { class: "muted" }, `: ${f.detail}`) : null,
 			voicesOf(f) ? h("span", { class: "muted" }, ` · ${voicesOf(f)}`) : null,
-			stereoStill(f) ? h("span", { class: "muted" }, " (stereo sample: twice the work again, see the stereo fixes above)") : null,
-			solved(f) ? [" ", solvedTag()] : null,
+			stillStereo ? h("span", { class: "muted" }, " (stereo sample: twice the work again, see the stereo fixes above)") : null,
+			solved ? [" ", solvedTag()] : null,
 		);
 	const names = (cases) => {
-		const a = [...new Set(cases.map((f) => f.subject))];
+		const a = [...new Set(cases.map((i) => i.finding.subject))];
 		return a.length <= 3 ? a.join(", ") : `${a.slice(0, 2).join(", ")} and ${a.length - 2} more`;
 	};
 	$("advice").replaceChildren(
@@ -564,8 +545,8 @@ function renderAdvice() {
 			"ul",
 			{ class: "settings" },
 			groups.map((g) => {
-				const allSolved = g.items.every(solved);
-				const cases = g.items.filter((f) => f.subject);
+				const allSolved = g.solved;
+				const cases = g.items.filter((i) => i.finding.subject);
 				const shown = cases.length > SHOW_CASES ? cases.slice(0, SHOW_CASES - 2) : cases;
 				const rest = cases.slice(shown.length);
 				const details = h(
@@ -581,7 +562,7 @@ function renderAdvice() {
 					allSolved
 						? null
 						: [
-								h("p", {}, cases.length ? g.why : g.items.map((f) => f.message).join(" ")),
+								h("p", {}, cases.length ? g.why : g.items.map((i) => i.finding.message).join(" ")),
 								cases.length
 									? h(
 											"ul",
@@ -660,7 +641,7 @@ function renderVerdict() {
 	const before = files.reduce((n, f) => n + f.size, 0);
 	const after = files.reduce((n, f) => n + estimateSize(f), 0);
 	const { missing, stuck, unticked } = leftOver();
-	const advice = openSettings();
+	const advice = openGroups().length;
 	const soundChanges = ticked.some((f) => f.changesSound);
 	const it = (n) => (n === 1 ? "it" : "them");
 
@@ -689,7 +670,7 @@ function renderVerdict() {
 		bullets.push(h("li", {}, `The samples shrink from ${size(before)} to about ${size(after)} (${pct}% smaller), so they load faster and leave more memory free.`));
 	}
 	if (advice) {
-		const top = adviceGroups().filter((g) => !g.items.every(solved)).slice(0, 3).map((g) => g.title.toLowerCase());
+		const top = openGroups().slice(0, 3).map((g) => g.title.toLowerCase());
 		bullets.push(h("li", {}, `On the Deluge: ${plural(advice, "setting")} to look at below. The heaviest: ${joinAnd(top)}.`));
 	}
 
