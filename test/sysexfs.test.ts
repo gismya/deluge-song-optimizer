@@ -2,20 +2,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-	pack7,
-	unpack7,
-	encodeRequest,
-	decodeMessage,
-	SysexFramer,
-	SysexFs,
-	SysexFsError,
-	SysexTimeoutError,
-	FR,
-	MAX_REQUEST,
-	WRITE_CHUNK,
-	MAX_WRITE_CHUNK,
-} from "../lib/sysexfs.ts";
+import { pack7, unpack7, encodeRequest, decodeMessage, SysexFramer, SysexFsError, FR, MAX_REQUEST, MAX_WRITE_CHUNK } from "../lib/sysex.ts";
+import { SysexFs, SysexTimeoutError, WRITE_CHUNK } from "../lib/sysexfs.ts";
 import { FakeDeluge } from "./fake_deluge.ts";
 import { Rng, must } from "./helpers.ts";
 import type { SysexFsOptions } from "../lib/sysexfs.ts";

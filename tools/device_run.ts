@@ -13,13 +13,15 @@
 import net from "node:net";
 import dgram from "node:dgram";
 import { writeFileSync, appendFileSync } from "node:fs";
-import { SysexFs, SysexFramer, DIN_OPTIONS } from "../lib/sysexfs.ts";
+import { SysexFs, DIN_OPTIONS } from "../lib/sysexfs.ts";
+import { SysexFramer } from "../lib/sysex.ts";
 import { packageFromDevice } from "../lib/package.ts";
 import { analyze, otherSongUsers } from "../lib/analyze.ts";
 import { checkSession } from "../lib/session.ts";
 import { writePlan, writeToDevice } from "../lib/writeback.ts";
 import { buildTestPackage } from "./make_test_package.ts";
-import type { SessionInfo, SysexFsOptions, Transport } from "../lib/sysexfs.ts";
+import type { SysexFsOptions } from "../lib/sysexfs.ts";
+import type { SessionInfo, Transport } from "../lib/sysex.ts";
 
 /** A transport this script opened, so it can close it. */
 type LinkTransport = Transport & { close(): void };

@@ -28,8 +28,7 @@ song, the analysis, each sound's record, the rules table and its findings, the a
 the session's summary. A type that only one module and its callers use lives in that module: the check session
 (`CheckSession`) in `lib/session.ts`, the build options in `lib/planner.ts`, the write plan in `lib/writeback.ts`,
 `analyze()`'s progress in `lib/analyze.ts`, the voice estimate in `lib/load.ts`. The SysEx messages are typed in
-`lib/sysexfs.ts` (`FR.NO_FILE` is the literal 4; a name that isn't a FatFS result is a type
-error). `RuleId` lists the rules table's ids, so a comparison like `f.rule === "F-format"` is checked.
+`lib/sysex.ts` (`FR.NO_FILE` is the literal 4; a name that isn't a FatFS result is a type error). `RuleId` lists the rules table's ids, so a comparison like `f.rule === "F-format"` is checked.
 
 `noUncheckedIndexedAccess` is on: reading `a[i]` or `map[key]` may give `undefined`. The byte, sample and character
 loops (packing, CRC, decoding, resampling, the XML scanner) say `a[i]!` where the loop bounds keep `i` in range;
@@ -87,8 +86,9 @@ have no cycle either (the same test).
 - `analyze.ts`: one song, analysed. `load.ts`: what each sound does in the song (its record) and the voice estimate.
 - `rules.ts`: the rules table. `report.ts`: the advice cards. `session.ts`: the check session.
 - `verdict.ts` and `words.ts`: what the page tells the musician.
-- `planner.ts`: the optimized package. `writeback.ts`: writing it to the card over USB. `sysexfs.ts`: the SysEx file
-  protocol client.
+- `planner.ts`: the optimized package. `writeback.ts`: writing it to the card over USB. `sysex.ts`: the SysEx file
+  protocol's bytes (framing, packing, the requests and replies, the firmware's limits and FatFS codes). `sysexfs.ts`:
+  the client that talks it (session, message ids, timeouts and retries, requests in flight, chunking).
 - `example.ts` and `wavgen.ts`: the example song and the WAV and AIFF files it's made of.
 
 ## The test URL: `?fake-deluge=<zip>`

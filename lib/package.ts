@@ -2,7 +2,7 @@
 // Works the same for a zip, a dropped folder or a whole card. Files are read lazily.
 
 import type { CardFs, DevicePackage, FileSource, FilesPackage, FolderEntry, Package, PackageEntry, Progress, TransferStats } from "./types.ts";
-import { codeOf, FR } from "./sysexfs.ts";
+import { codeOf, FR } from "./sysex.ts";
 
 const clean = (p: string): string => p.replace(/\\/g, "/").replace(/^\.?\/+/, "");
 const junk = (p: string): boolean => p.split("/").some((seg) => seg === "__MACOSX" || seg.startsWith("._") || seg === ".DS_Store");

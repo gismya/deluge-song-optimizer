@@ -3,7 +3,7 @@
 
 import { packageFromDevice } from "../lib/package.ts";
 import { SysexFs } from "../lib/sysexfs.ts";
-import type { Transport } from "../lib/sysexfs.ts";
+import type { Transport } from "../lib/sysex.ts";
 import { $, h, status } from "./dom.ts";
 import { state } from "./state.ts";
 import { loadPackage } from "./open.ts";

@@ -1,8 +1,9 @@
 // A fake Deluge for the SysEx file protocol: an in-memory FAT-like card and the message handling of
-// src/deluge/storage/smsysex.cpp, written from that file (line numbers below), independently of lib/sysexfs.ts.
-// Byte-level: it takes request messages and sends reply messages, so the client's framing and packing are tested too.
+// src/deluge/storage/smsysex.cpp, written from that file (line numbers below), independently of lib/sysex.ts and
+// lib/sysexfs.ts. Byte-level: it takes request messages and sends reply messages, so the client's framing and packing
+// are tested too.
 
-import type { Transport } from "../lib/sysexfs.ts";
+import type { Transport } from "../lib/sysex.ts";
 
 /** The fake's side of a Transport (a Transport, with the messages it sends typed as what they are). */
 export interface FakeTransport extends Transport {

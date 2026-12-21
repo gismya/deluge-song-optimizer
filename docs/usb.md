@@ -37,6 +37,8 @@ the Deluge…" puts the optimized song and samples back on it. No card swapping.
 
 ## The code
 
+- `lib/sysex.ts` is the protocol as bytes: framing, 7-bit packing, the request and reply JSON, the firmware's limits
+  and the FatFS result codes.
 - `lib/sysexfs.ts` is the protocol client, over an injected transport (`send(bytes)` plus a message callback; no
   DOM, no Web MIDI).
 - `packageFromDevice` in `lib/package.ts` is the package, and `lib/writeback.ts` the write-back.
