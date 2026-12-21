@@ -7,7 +7,7 @@ import { buildOptimized, optName, optSongName } from "../lib/planner.ts";
 import { scanSong } from "../lib/songxml.ts";
 import { parseAudio } from "../lib/audio.ts";
 import { crc32 } from "../lib/zip.ts";
-import { makeWav, stereoNoise, latin1, fromLatin1 } from "./helpers.ts";
+import { makeWav, stereoNoise, latin1, fromLatin1, must, first } from "./helpers.ts";
 import type { Optimized } from "../lib/types.ts";
 
 const mem = (files: Record<string, string | Uint8Array>) =>
@@ -83,18 +83,20 @@ test("collected-media references resolve, and the new song names the resolved pa
 		"SAMPLES/here.wav": mono,
 	});
 	const a = await analyze(pkg, "SONGS/COLL.XML");
-	const byPath = Object.fromEntries(a.refs.map((r) => [r.path, r]));
-	assert.equal(byPath["SAMPLES/Drums/Kick 1.wav"].resolved, "SONGS/COLL/Drums_Kick 1.wav");
-	assert.equal(byPath["SAMPLES/Drums/Kick 1.wav"].viaFallback, true);
-	assert.equal(byPath["SAMPLES/x/snare.wav"].resolved, "SONGS/COLL/snare.wav");
-	assert.equal(byPath["SAMPLES/here.wav"].viaFallback, false);
-	assert.equal(byPath["SAMPLES/gone.wav"].resolved, null);
+	const byPath = new Map(a.refs.map((r) => [r.path, r]));
+	const ref = (path: string) => must(byPath.get(path), path);
+	assert.equal(ref("SAMPLES/Drums/Kick 1.wav").resolved, "SONGS/COLL/Drums_Kick 1.wav");
+	assert.equal(ref("SAMPLES/Drums/Kick 1.wav").viaFallback, true);
+	assert.equal(ref("SAMPLES/x/snare.wav").resolved, "SONGS/COLL/snare.wav");
+	assert.equal(ref("SAMPLES/here.wav").viaFallback, false);
+	assert.equal(ref("SAMPLES/gone.wav").resolved, null);
 
 	const findings = runRules(a);
 	const missing = findings.filter((f) => f.rule === "E-missing");
 	assert.equal(missing.length, 1);
-	assert.match(missing[0].message, /gone\.wav/);
-	assert.match(missing[0].message, /S3/, "names the track that goes silent");
+	const [gone] = first(missing, 1);
+	assert.match(gone.message, /gone\.wav/);
+	assert.match(gone.message, /S3/, "names the track that goes silent");
 
 	const out = await buildOptimized(pkg, a, findings, new Set());
 	const names = out.entries.map((e) => e.name).sort();
@@ -131,7 +133,7 @@ test("a converted file is named after its content, steps past a different file o
 	assert.deepEqual(clash.entries.map((e) => e.name).sort(), ["OPTIMIZED.txt", name2, "SONGS/S OPT.XML"]);
 	const song = scanSong(latin1(entry(clash, "SONGS/S OPT.XML").data));
 	assert.deepEqual(song.refs.map((r) => r.path), [name2, name2]);
-	assert.match(new TextDecoder().decode(entry(clash, "OPTIMIZED.txt").data), new RegExp(name2.split("/")[1].replace(".", "\\.")));
+	assert.match(new TextDecoder().decode(entry(clash, "OPTIMIZED.txt").data), new RegExp(must(name2.split("/")[1]).replace(".", "\\.")));
 
 	// The same conversion is already there (an earlier run copied onto the card): reuse its name.
 	const again = await run({ [name]: converted.data });
@@ -176,7 +178,7 @@ test("advice rules read the XML", async () => {
 	const pkg = mem({ "SONGS/A.XML": song });
 	const a = await analyze(pkg, "SONGS/A.XML");
 	const rules = new Set(runRules(a).map((f) => f.rule));
-	for (const r of ["A-unison", "A-timestretch", "A-poly", "A-drive", "A-grain", "A-dx7"]) assert.ok(rules.has(r), r);
+	for (const r of ["A-unison", "A-timestretch", "A-poly", "A-drive", "A-grain", "A-dx7"] as const) assert.ok(rules.has(r), r);
 });
 
 test("reserved song names (a zip made earlier this session) aren't used again", async () => {

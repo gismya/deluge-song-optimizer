@@ -6,11 +6,12 @@ import { analyze } from "../lib/analyze.ts";
 import { runRules, RULES } from "../lib/rules.ts";
 import { estimateVoices, soundRecords } from "../lib/load.ts";
 import { adviceGroups } from "../lib/report.ts";
+import { must } from "./helpers.ts";
 
 async function example() {
 	const pkg = packageFromFiles(exampleFiles().map((f) => ({ name: f.name, size: f.data.length, read: async () => f.data })));
 	assert.deepEqual(pkg.songs, ["SONGS/DEMO.XML"]);
-	return analyze(pkg, pkg.songs[0]);
+	return analyze(pkg, must(pkg.songs[0]));
 }
 
 test("the example song trips every check a single song can", async () => {
@@ -38,7 +39,7 @@ test("the example song has notes the voice estimate counts", async () => {
 test("replacing samples: WAVs keep their names, an AIFF still gets a new .wav name", async () => {
 	const { buildOptimized } = await import("../lib/planner.ts");
 	const pkg = packageFromFiles(exampleFiles().map((f) => ({ name: f.name, size: f.data.length, read: async () => f.data })));
-	const a = await analyze(pkg, pkg.songs[0]);
+	const a = await analyze(pkg, must(pkg.songs[0]));
 	const findings = runRules(a);
 	const selected = new Set(findings.filter((f) => f.defaultOn).map((f) => f.id));
 	const out = await buildOptimized(pkg, a, findings, selected, { replaceSamples: true });

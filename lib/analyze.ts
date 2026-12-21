@@ -3,7 +3,7 @@
 
 import { scanSong } from "./songxml.ts";
 import { cp437ToUnicode } from "./cp437.ts";
-import { parseAudio, decodeAudio, loadProblems } from "./audio.ts";
+import { parseAudio, decodeAudio, loadProblems, bothChannels } from "./audio.ts";
 import { classifyStereo } from "./mono.ts";
 import { entryAt } from "./package.ts";
 import type { Analysis, AnalysisFile, AnalyzeProgress, AudioInfo, OtherUsers, Package, PackageEntry, ResolvedRef } from "./types.ts";
@@ -135,17 +135,14 @@ export async function analyze(
 		files.set(f.path, f);
 		if (f.info.clm) f.wavetable = true;
 		if (f.decodable && f.info.channels === 2) {
-			if (bytes) {
-				const [l, r] = decodeAudio(bytes, f.info);
-				f.stereo = classifyStereo(l, r);
-			} else if (!f.wavetable) needAudio.push(f);
+			if (bytes) f.stereo = classifyStereo(...bothChannels(decodeAudio(bytes, f.info)));
+			else if (!f.wavetable) needAudio.push(f);
 		}
 		done++;
 		await yieldEvery();
 	}
 	const bytesTotal = needAudio.reduce((n, f) => n + f.size, 0);
-	for (let i = 0; i < needAudio.length; i++) {
-		const f = needAudio[i];
+	for (const [i, f] of needAudio.entries()) {
 		onProgress({ phase: "audio", done: i, total: needAudio.length, file: f.path, bytesTotal });
 		const bytes = await entryAt(pkg, f.path).read();
 		// Read whole now, so keep what the whole file says: the header read can't see a chunk after the data (a smpl or
@@ -154,10 +151,7 @@ export async function analyze(
 		f.problems = loadProblems(f.info);
 		f.decodable = decodable(f.info);
 		if (f.info.clm) f.wavetable = true;
-		if (f.decodable && f.info.channels === 2 && !f.wavetable) {
-			const [l, r] = decodeAudio(bytes, f.info);
-			f.stereo = classifyStereo(l, r);
-		}
+		if (f.decodable && f.info.channels === 2 && !f.wavetable) f.stereo = classifyStereo(...bothChannels(decodeAudio(bytes, f.info)));
 		await yieldEvery();
 	}
 	onProgress({ done: files.size, total: files.size, file: null });
@@ -188,16 +182,16 @@ export async function otherSongUsers(
 	const mine = new Map([...a.files.keys()].map((p) => [p.toLowerCase(), p]));
 	const out: OtherUsers = new Map();
 	const others = songs.filter((s) => s.toLowerCase() !== a.songPath.toLowerCase());
-	for (let i = 0; i < others.length; i++) {
-		onProgress({ done: i, total: others.length, file: others[i] });
-		const entry = pkg.get(others[i]);
+	for (const [i, song] of others.entries()) {
+		onProgress({ done: i, total: others.length, file: song });
+		const entry = pkg.get(song);
 		if (!entry) continue;
 		for (const r of refPathsOf(await entry.read())) {
 			const p = mine.get(r.replace(/^\/+/, "").toLowerCase());
 			if (!p) continue;
 			const users = out.get(p);
-			if (users) users.add(others[i]);
-			else out.set(p, new Set([others[i]]));
+			if (users) users.add(song);
+			else out.set(p, new Set([song]));
 		}
 	}
 	onProgress({ done: others.length, total: others.length, file: null });

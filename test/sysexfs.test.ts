@@ -68,7 +68,7 @@ test("reply framing: the firmware's JSON with newlines, a separator and data; ot
 test("framer: a byte stream with real-time bytes and noise -> whole SysEx messages", () => {
 	const f = new SysexFramer();
 	const a = encodeRequest(1, { ping: {} });
-	const b = encodeRequest(2, { dir: { path: "/" } });
+	const b = encodeRequest(2, { dir: { path: "/", offset: 0, lines: 25 } });
 	const stream = [0x90, 60, 100, ...a.subarray(0, 5), 0xf8, ...a.subarray(5), 0xb0, 7, 1, ...b];
 	const got = [...f.push(stream.slice(0, 9)), ...f.push(stream.slice(9))];
 	assert.deepEqual(got, [a, b]);
@@ -112,7 +112,7 @@ test("chunked read: whole file, a range, the first N bytes; progress counts up",
 	const all = await fs.readFile("SAMPLES/A.WAV", { onProgress: (p) => seen.push(p.done) });
 	assert.deepEqual(all, data);
 	assert.equal(seen.at(-1), 10_000);
-	assert.ok(seen.every((v, i) => i === 0 || v >= seen[i - 1]));
+	assert.ok(seen.every((v, i) => v >= (seen[i - 1] ?? 0)));
 	assert.deepEqual(await fs.readFile("SAMPLES/A.WAV", { start: 2000, length: 3000 }), data.subarray(2000, 5000));
 	let fileSize: number | null = null;
 	const head = await fs.readFile("SAMPLES/A.WAV", { length: 100, onOpen: (o) => (fileSize = o.size) });
@@ -307,10 +307,18 @@ test("three requests started together with two free ids: each gets its own id an
 	for (const id of [3, 4, 5, 6, 7]) fs.quarantine.set(id, performance.now() + 60_000);
 	const sent: number[] = [];
 	const send = dev.transport().send;
-	fs.t.send = (m) => (sent.push(m[6]), send(m));
+	fs.t.send = (m) => (sent.push(must(m[6])), send(m));
 	const replies = await Promise.all([fs.request("ping", {}), fs.request("ping", {}), fs.request("ping", {})]);
 	assert.equal(replies.length, 3);
 	assert.equal(fs.stats.retries, 0, "no request waited for a reply that went to another");
 	assert.deepEqual(sent.slice(0, 2).sort(), [1, 2]);
 	fs.close();
+});
+
+test("FR: the FatFS result codes by name; a name that isn't one is a type error, not undefined at run time", () => {
+	const noFile: 4 = FR.NO_FILE;
+	assert.equal(noFile, 4);
+	assert.equal(FR.NO_PATH, 5);
+	// @ts-expect-error: a typo
+	assert.equal(FR.NO_FIEL, undefined);
 });

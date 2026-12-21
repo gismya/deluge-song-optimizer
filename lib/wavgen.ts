@@ -98,7 +98,7 @@ export function smplBody({
 // frames: array of arrays of integers at the file's depth (or floats when float=true)
 export function encodeFrames(frames: readonly Frame[], bits: number, { float = false, bigEndian = false } = {}): Uint8Array {
 	const bytes = bits / 8;
-	const out = new Uint8Array(frames.length * frames[0].length * bytes);
+	const out = new Uint8Array(frames.length * (frames[0]?.length ?? 0) * bytes);
 	const v = new DataView(out.buffer);
 	let o = 0;
 	for (const f of frames) {
@@ -137,7 +137,7 @@ export function makeWav({
 	after?: Uint8Array[];
 	float?: boolean;
 }): Uint8Array<ArrayBuffer> {
-	const channels = frames[0].length;
+	const channels = frames[0]?.length ?? 1;
 	const chunks = [
 		chunk("fmt ", fmtBody({ tag, channels, rate, bits, subFormat })),
 		...before,
@@ -169,7 +169,7 @@ export function makeAiff({
 	rate?: number;
 	aifc?: boolean;
 }): Uint8Array<ArrayBuffer> {
-	const channels = frames[0].length;
+	const channels = frames[0]?.length ?? 1;
 	const comm = new Uint8Array(18);
 	const cv = new DataView(comm.buffer);
 	cv.setInt16(0, channels, false);
@@ -190,9 +190,9 @@ export function makeAiff({
 	return concat([h, body]);
 }
 
-export function stereoNoise(seed: number, n: number, lo = -32768, hi = 32767): Frame[] {
+export function stereoNoise(seed: number, n: number, lo = -32768, hi = 32767): [number, number][] {
 	const rng = new Rng(seed);
-	const out: Frame[] = [];
+	const out: [number, number][] = [];
 	for (let i = 0; i < n; i++) out.push([rng.next(lo, hi), rng.next(lo, hi)]);
 	return out;
 }

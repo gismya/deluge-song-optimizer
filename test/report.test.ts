@@ -2,11 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { adviceGroups } from "../lib/report.ts";
 import { RULES } from "../lib/rules.ts";
-import type { AdviceGroup, Finding, Rule } from "../lib/types.ts";
+import { first, must } from "./helpers.ts";
+import type { AdviceGroup, Finding, Rule, RuleId } from "../lib/types.ts";
 
 // Findings as runRules gives them: the fields the report reads as the test sets them, the rest empty.
 let n = 0;
-const finding = (rule: string, more: { file?: string; subject?: string; sound?: number | null; solvedBy?: string; stereoFiles?: string[] } = {}): Finding => {
+const finding = (rule: RuleId, more: { file?: string; subject?: string; sound?: number | null; solvedBy?: RuleId; stereoFiles?: string[] } = {}): Finding => {
 	const r = RULES.find((x) => x.id === rule);
 	assert.ok(r, rule);
 	const head = {
@@ -42,7 +43,7 @@ test("one group per advice check, in the rules table's order, whatever order the
 	const order = RULES.filter((r) => r.kind === "advice").map((r) => r.id);
 	assert.deepEqual(
 		rules(groups),
-		["A-reverb", "A-unison", "A-timestretch"].sort((x, y) => order.indexOf(x) - order.indexOf(y)),
+		(["A-reverb", "A-unison", "A-timestretch"] as const).toSorted((x, y) => order.indexOf(x) - order.indexOf(y)),
 	);
 	const reverb = groups.find((g) => g.rule === "A-reverb");
 	assert.ok(reverb);
@@ -87,7 +88,7 @@ test("an audio clip the ticked 44.1 kHz fix takes care of is solved, and a group
 
 	const unticked = adviceGroups(findings, [], new Set());
 	assert.deepEqual(rules(unticked), ["A-clip-stretch", "A-reverb"]);
-	assert.equal(unticked[0].solved, false);
+	assert.equal(unticked[0]?.solved, false);
 	assert.deepEqual(unticked[0]?.items.map((i) => i.solvedByFix), [null]);
 });
 
@@ -98,7 +99,7 @@ test("a group is solved only when every case in it is", () => {
 		finding("A-clip-stretch", { subject: "audio clip RATE", file: "SAMPLES/clip.wav", solvedBy: "F-rate" }),
 		finding("A-clip-stretch", { subject: "audio clip SLOW", file: "SAMPLES/slow.wav" }),
 	];
-	const [clip] = adviceGroups(findings, [], new Set([rate.id]));
+	const [clip] = first(adviceGroups(findings, [], new Set([rate.id])), 1);
 	assert.equal(clip.solved, false);
 	assert.deepEqual(clip.items.map((i) => [i.finding.subject, i.solvedByFix]), [
 		["audio clip RATE", "Convert to 44.1 kHz"],
@@ -115,7 +116,7 @@ test("a sound with a stereo sample does twice the work until each of its files h
 		finding("A-unison", { subject: "PAD", sound: 0, stereoFiles: ["SAMPLES/a.wav", "SAMPLES/b.wav"] }),
 		finding("A-unison", { subject: "BASS", sound: 1, stereoFiles: [] }),
 	];
-	const stereo = (selected: string[]) => adviceGroups(findings, plays(true, true), new Set(selected))[0].items.map((i) => i.stillStereo);
+	const stereo = (selected: string[]) => must(adviceGroups(findings, plays(true, true), new Set(selected))[0]).items.map((i) => i.stillStereo);
 	assert.deepEqual(stereo([]), [true, false]);
 	assert.deepEqual(stereo([safe.id]), [true, false]);
 	assert.deepEqual(stereo([safe.id, mix.id]), [false, false]);

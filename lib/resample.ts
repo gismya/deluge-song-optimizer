@@ -57,7 +57,7 @@ export function resample(x: Float32Array, from: number, to: number): Float32Arra
 			const pos = Math.abs(t - k) * tabStep;
 			const i = pos | 0;
 			const f = pos - i;
-			acc += x[k] * (tab[i] + (tab[i + 1] - tab[i]) * f);
+			acc += x[k]! * (tab[i]! + (tab[i + 1]! - tab[i]!) * f);
 		}
 		y[j] = acc * cutoff;
 	}

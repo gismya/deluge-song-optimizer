@@ -1,0 +1,11 @@
+// lib/ on its own, without the DOM or Node (npm run typecheck runs it after tsconfig.json): lib-env.d.ts declares the
+// few APIs lib/ uses that the browser and Node both have, so "lib/ has no DOM" is checked, not only said.
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"lib": ["es2024"],
+		"types": []
+	},
+	"include": ["lib/**/*.ts", "lib-env.d.ts"]
+}

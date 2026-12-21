@@ -44,10 +44,11 @@ const RELEASE_RATE = [
 
 function lookupReleaseRate(param: number): number {
 	const which = (param >> 24) + 32;
-	if (which < 0) return RELEASE_RATE[0];
-	if (which >= 64) return RELEASE_RATE[64];
+	// the table has 65 entries, 0..64
+	if (which < 0) return RELEASE_RATE[0]!;
+	if (which >= 64) return RELEASE_RATE[64]!;
 	const further = ((param << 7) & 0x7fffffff) / 2 ** 31;
-	return RELEASE_RATE[which] + (RELEASE_RATE[which + 1] - RELEASE_RATE[which]) * further;
+	return RELEASE_RATE[which]! + (RELEASE_RATE[which + 1]! - RELEASE_RATE[which]!) * further;
 }
 
 /**
@@ -170,15 +171,15 @@ export function simulate(notes: readonly Note[], loop: number, model: VoiceModel
 			const held = active.filter((v) => v.held > t);
 			for (const v of active) if (v.held <= t) v.end = t;
 			active = held;
-			if (model.rule === "legato" && held.length) {
-				const v = held[held.length - 1];
+			const v = held.at(-1);
+			if (model.rule === "legato" && v) {
 				v.held = Math.max(v.held, t + len);
 				v.end = Math.max(v.end, v.held + (model.duration(len) - len));
 				continue;
 			}
 		} else if (active.length >= model.cap) {
-			active[0].end = t;
-			active.shift();
+			const oldest = active.shift();
+			if (oldest) oldest.end = t;
 		}
 		const v = { start: t, held: t + len, end: t + model.duration(len) };
 		voices.push(v);
@@ -234,11 +235,11 @@ function work(a: VoiceSource): Worked {
 	return w;
 }
 
-// The records without the voice simulation: what plays, its tail and its stereo files, avg and peak null.
-function plainRecords(a: VoiceSource): SoundRecord[] {
-	return a.sounds.map((sound, index): SoundRecord => {
+// Each sound with its record before the voice simulation: what plays, its tail and its stereo files, avg and peak null.
+function plainRecords(a: VoiceSource): { sound: Sound; record: SoundRecord }[] {
+	return a.sounds.map((sound, index) => {
 		const sampleLen = sampleLength(a, index);
-		return {
+		const record: SoundRecord = {
 			index,
 			name: sound.name,
 			plays: playsNotes(sound),
@@ -250,23 +251,24 @@ function plainRecords(a: VoiceSource): SoundRecord[] {
 			stereoFiles: stereoFiles(a, index),
 			model: voiceModel(sound, sampleLen),
 		};
+		return { sound, record };
 	});
 }
 
 // The rules read the records, so a voice simulation that fails mustn't take the findings with it: the records then go
 // without voice counts, and the estimate without sections (as for a song with no tempo).
 function estimate(a: VoiceSource): Worked {
-	const records = plainRecords(a);
+	const plain = plainRecords(a);
 	try {
-		return simulateAll(a, records);
+		return simulateAll(a, plain);
 	} catch (e) {
 		console.warn("The voice estimate failed, so the page shows no voice counts:", e);
-		return { sounds: records, audio: [], sections: null };
+		return { sounds: plain.map((p) => p.record), audio: [], sections: null };
 	}
 }
 
-function simulateAll(a: VoiceSource, records: SoundRecord[]): Worked {
-	const spt = a.scan?.samplesPerTick;
+function simulateAll(a: VoiceSource, plain: { sound: Sound; record: SoundRecord }[]): Worked {
+	const spt = a.scan.samplesPerTick;
 	const sections = new Map<number, Section>();
 	const addTo = (section: number, key: number | string, name: string, avg: number, peak: number) => {
 		let s = sections.get(section);
@@ -278,9 +280,8 @@ function simulateAll(a: VoiceSource, records: SoundRecord[]): Worked {
 		if (was && was.avg >= avg) return;
 		s.sounds.set(key, { name, avg, peak });
 	};
-	const sounds = a.sounds.map((sound, index): SoundRecord => {
-		const record = records[index];
-		const model = record.model;
+	const sounds = plain.map(({ sound, record }): SoundRecord => {
+		const { index, model } = record;
 		if (!spt) return record;
 		let best = { avg: 0, peak: 0 };
 		for (const clip of sound.clips || []) {

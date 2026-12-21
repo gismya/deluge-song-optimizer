@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readZip, writeZip, crc32 } from "../lib/zip.ts";
-import { makeZipDeflate } from "./helpers.ts";
+import { makeZipDeflate, first, must } from "./helpers.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -22,9 +22,10 @@ test("writeZip then readZip gives the same entries back", async () => {
 		back.map((e) => e.name),
 		entries.map((e) => e.name),
 	);
-	for (let i = 0; i < entries.length; i++) {
-		assert.equal(back[i].size, entries[i].data.length);
-		assert.deepEqual(await back[i].read(), entries[i].data);
+	for (const [i, e] of entries.entries()) {
+		const b = must(back[i]);
+		assert.equal(b.size, e.data.length);
+		assert.deepEqual(await b.read(), e.data);
 	}
 });
 
@@ -41,8 +42,9 @@ test("readZip reads deflated entries with data descriptors", async () => {
 		["SONGS/X.XML", "SAMPLES/s.wav"],
 		"directory entries are skipped",
 	);
-	assert.deepEqual(await back[0].read(), data);
-	assert.deepEqual(await back[1].read(), new Uint8Array([1, 2, 3]));
+	const [song, sample] = first(back, 2);
+	assert.deepEqual(await song.read(), data);
+	assert.deepEqual(await sample.read(), new Uint8Array([1, 2, 3]));
 });
 
 test("readZip rejects a file that isn't a zip", () => {
@@ -53,5 +55,5 @@ test("readZip detects a corrupted entry by its CRC", async () => {
 	const zip = writeZip([{ name: "a.bin", data: enc("abcdef") }]);
 	const i = zip.indexOf("c".charCodeAt(0));
 	zip[i] = "x".charCodeAt(0);
-	await assert.rejects(readZip(zip)[0].read(), /CRC/);
+	await assert.rejects(must(readZip(zip)[0]).read(), /CRC/);
 });

@@ -83,3 +83,11 @@ export function must<T>(value: T | null | undefined, what = "the value"): T {
 	assert.ok(value != null, `${what} is missing`);
 	return value;
 }
+
+type Tuple<T, N extends number, R extends T[] = []> = R["length"] extends N ? R : Tuple<T, N, [...R, T]>;
+
+/** The array's first n items, after asserting there are that many: const [kick, snare] = first(records, 2). */
+export function first<T, N extends number>(items: readonly T[], n: N, what = "the items"): Tuple<T, N> {
+	assert.ok(items.length >= n, `${what}: ${items.length}, not ${n}`);
+	return items.slice(0, n) as Tuple<T, N>;
+}

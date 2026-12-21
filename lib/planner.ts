@@ -10,7 +10,7 @@
 // gets a new .WAV name: a WAV under an .aif name isn't something to count on), and replaceSong writes the song under
 // its own name. A resampled file replaced this way has its points moved in this song only.
 
-import { parseAudio, decodeAudio, encodeWav } from "./audio.ts";
+import { parseAudio, decodeAudio, encodeWav, bothChannels } from "./audio.ts";
 import { downmix } from "./mono.ts";
 import { resample, resampledLength } from "./resample.ts";
 import { rescaleZone, rescaleSmplLoops } from "./rescale.ts";
@@ -100,7 +100,7 @@ export const replacesOriginal = (path: string, replaceSamples: boolean): boolean
 export function fileOps(findings: readonly Finding[], selected: ReadonlySet<string>): Map<string, FileOp> {
 	const ops = new Map<string, FileOp>();
 	for (const f of findings) {
-		if (f.kind !== "fix" || !selected.has(f.id) || !f.apply) continue;
+		if (f.kind !== "fix" || !selected.has(f.id)) continue;
 		let op = ops.get(f.file);
 		if (!op) {
 			op = { fixes: [] };
@@ -147,7 +147,7 @@ export function convertFile(bytes: Uint8Array, op: Omit<FileOp, "fixes">): Conve
 	let ch: Float32Array[] = decodeAudio(bytes, info);
 	const steps: string[] = [];
 	if (out.channels < ch.length) {
-		ch = [downmix(ch[0], ch[1], op.mono)];
+		ch = [downmix(...bothChannels(ch), op.mono)];
 		steps.push(op.mono === "MIX" ? "stereo mixed down to mono" : "stereo → mono");
 	}
 	const oldFrames = info.frames;

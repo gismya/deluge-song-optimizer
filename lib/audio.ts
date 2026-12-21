@@ -102,7 +102,7 @@ function parseChunk(info: AudioInfo, v: DataView, bytes: Uint8Array, id: string,
 			// Serum: "<!>2048 ..." (audio_file.cpp:259-276)
 			const s = String.fromCharCode(...bytes.subarray(o, o + Math.min(size, 16)));
 			const m = /^<!>(\d+)/.exec(s);
-			if (m) info.clm = parseInt(m[1], 10);
+			if (m?.[1]) info.clm = parseInt(m[1], 10);
 		}
 	} else {
 		if (id === "COMM") {
@@ -157,6 +157,13 @@ export function loadProblems(info: AudioInfo): LoadProblem[] {
 }
 
 /** Decode to one Float32Array per channel, integers scaled to [-1, 1). */
+/** A decoded stereo file's two channels (decodeAudio's result), or an error if it hasn't exactly two. */
+export function bothChannels(ch: readonly Float32Array[]): [Float32Array, Float32Array] {
+	const [l, r] = ch;
+	if (!l || !r || ch.length !== 2) throw new Error(`expected 2 channels, got ${ch.length}`);
+	return [l, r];
+}
+
 export function decodeAudio(bytes: Uint8Array, info: AudioInfo): Float32Array<ArrayBuffer>[] {
 	const { channels, frames } = info;
 	const bps = Math.ceil(info.bits / 8);
@@ -178,7 +185,7 @@ export function decodeAudio(bytes: Uint8Array, info: AudioInfo): Float32Array<Ar
 				const u = le ? b0 | (b1 << 8) | (b2 << 16) : b2 | (b1 << 8) | (b0 << 16);
 				s = ((u << 8) >> 8) / 8388608;
 			} else s = v.getInt32(p, le) / 2147483648;
-			out[c][i] = s;
+			out[c]![i] = s;
 		}
 	}
 	return out;
@@ -219,11 +226,12 @@ export function encodeWav({
 	dither?: boolean;
 	seed?: number;
 }): Uint8Array<ArrayBuffer> {
-	if (channels.length < 1 || channels.length > 2) throw new Error("1 or 2 channels only");
+	const first = channels[0];
+	if (!first || channels.length > 2) throw new Error("1 or 2 channels only");
 	if (bits !== 16 && bits !== 24) throw new Error("16 or 24 bits only");
 	const nch = channels.length,
 		bps = bits / 8,
-		frames = channels[0].length;
+		frames = first.length;
 	const chunks: [string, Uint8Array][] = [];
 	const fmt = new Uint8Array(16);
 	const fv = new DataView(fmt.buffer);
@@ -258,7 +266,7 @@ export function encodeWav({
 	let p = 0;
 	for (let i = 0; i < frames; i++) {
 		for (let c = 0; c < nch; c++, p += bps) {
-			let s = channels[c][i] * scale;
+			let s = channels[c]![i]! * scale;
 			if (dither) s += rand() - rand();
 			s = Math.round(s);
 			if (s > max) s = max;

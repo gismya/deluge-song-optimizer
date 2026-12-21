@@ -29,7 +29,7 @@
 
 import { decodable } from "./analyze.ts";
 import { recordOf, soundRecords } from "./load.ts";
-import type { AdviceDetected, AdviceFinding, Analysis, AnalysisFile, AudioInfo, ErrorFinding, Finding, FindingHead, FixFinding, LoadProblem, OtherUsers, Rule, Sound, SoundRecord, XmlNode } from "./types.ts";
+import type { AdviceDetected, AdviceFinding, Analysis, AnalysisFile, AudioInfo, ErrorFinding, Finding, FindingHead, FixFinding, LoadProblem, OtherUsers, Rule, Sound, SoundRecord, StereoClass, XmlNode } from "./types.ts";
 
 const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
 const list = (names: Iterable<string>): string => {
@@ -45,7 +45,11 @@ const convertible = (a: Analysis): AnalysisFile[] => [...a.files.values()].filte
 const srcBits = (info: AudioInfo): number => (info.float ? 32 : info.bits);
 
 // One channel silent: AUTO keeps the other. The sound then plays in the centre instead of on one side.
-const oneSided = (f: AnalysisFile) => f.stereo && !f.stereo.identical && f.stereo.auto !== "MIX";
+const oneSided = (st: StereoClass): boolean => !st.identical && st.auto !== "MIX";
+
+// The convertible stereo files whose channels are the same, or one of them silent (classifyStereo's `safe`), each with
+// its classification.
+const safeStereo = (a: Analysis): { f: AnalysisFile; st: StereoClass }[] => convertible(a).flatMap((f) => (f.stereo?.safe ? [{ f, st: f.stereo }] : []));
 
 // A load problem (audio.ts loadProblems) in plain words; the firmware detail stays in the finding's `technical`.
 function plainProblem(p: LoadProblem, info: AudioInfo): string {
@@ -165,20 +169,17 @@ export const RULES: Rule[] = [
 		why: "A stereo sample makes the whole voice stereo: twice the work, memory and card reading. When both channels carry the same sound, mono sounds the same.",
 		cite: "processing/source.cpp:89-101 (a stereo file makes the whole voice stereo); model/voice/voice.cpp:1514-1606",
 		detect(a) {
-			return convertible(a)
-				.filter((f) => f.stereo?.safe && !oneSided(f))
-				.map((f) => {
-					const how = f.stereo?.identical ? "Left and right are identical." : "Left and right are practically identical.";
-					return {
-						file: f.path,
-						label: "Stereo → mono",
-						message: how,
-						saves: ["CPU", "RAM", "SD"],
-						changesSound: false,
-						defaultOn: true,
-						apply: (op) => (op.mono = f.stereo?.auto),
-					};
-				});
+			return safeStereo(a)
+				.filter(({ st }) => !oneSided(st))
+				.map(({ f, st }) => ({
+					file: f.path,
+					label: "Stereo → mono",
+					message: st.identical ? "Left and right are identical." : "Left and right are practically identical.",
+					saves: ["CPU", "RAM", "SD"],
+					changesSound: false,
+					defaultOn: true,
+					apply: (op) => (op.mono = st.auto),
+				}));
 		},
 	},
 	{
@@ -192,10 +193,10 @@ export const RULES: Rule[] = [
 		why: "A sample with one silent channel is usually a mono recording that landed on one side. It costs twice the work of mono and plays only on that side. As mono it plays in the centre.",
 		cite: "processing/source.cpp:89-101 (a stereo file makes the whole voice stereo); model/sample/sample_recorder.cpp (inputHasNoRightChannel); gismya/deluge-generative#614 (AUTO)",
 		detect(a) {
-			return convertible(a)
-				.filter((f) => f.stereo?.safe && oneSided(f))
-				.map((f) => {
-					const side = f.stereo?.auto === "LEFT" ? "left" : "right";
+			return safeStereo(a)
+				.filter(({ st }) => oneSided(st))
+				.map(({ f, st }) => {
+					const side = st.auto === "LEFT" ? "left" : "right";
 					return {
 						file: f.path,
 						label: "Stereo → mono",
@@ -203,7 +204,7 @@ export const RULES: Rule[] = [
 						saves: ["CPU", "RAM", "SD"],
 						changesSound: "moves it to the centre",
 						defaultOn: false,
-						apply: (op) => (op.mono = f.stereo?.auto),
+						apply: (op) => (op.mono = st.auto),
 					};
 				});
 		},
@@ -314,7 +315,7 @@ export const RULES: Rule[] = [
 		cite: "model/clip/audio_clip.cpp:602-675 (independent: stretched unless within about 0.7% of the clip's length at a native rate with no transpose; linked: only with transpose or cents); docs: manual/device_overview/audio_files.mdx (audio clips are always stretched to stay in sync)",
 		learnMore: {"label": "Independent pitch / speed", "url": "https://delugecommunity.com/guidebook/16-audio/14-time-stretching-pitch-shifting/#independent-pitch--speed-control"},
 		detect(a) {
-			const spt = a.scan?.samplesPerTick;
+			const spt = a.scan.samplesPerTick;
 			return a.audioClips
 				.flatMap((c) => {
 					const path = a.refs.find((r) => r.owner === "audioClip" && r.path === c.path)?.resolved;
@@ -454,7 +455,7 @@ export const RULES: Rule[] = [
 		cite: "dsp/delay/delay.cpp:98 (runs while feedback is above 0), 330-350 (analog saturation on every sample); docs: manual/device_overview/cpu_and_memory.mdx, guidebook/11-effects/06-delay.mdx (not measured on hardware here)",
 		learnMore: {"label": "The delay's ANALOG setting", "url": "https://delugecommunity.com/guidebook/11-effects/06-delay/#analog"},
 		detect(a) {
-			return (a.analogDelays || []).map((d) => ({ subject: d.name, sound: d.sound ?? null, message: `${d.name}: its delay is on with ANALOG on.` }));
+			return a.analogDelays.map((d) => ({ subject: d.name, sound: d.sound ?? null, message: `${d.name}: its delay is on with ANALOG on.` }));
 		},
 	},
 	{
@@ -553,7 +554,7 @@ export const RULES: Rule[] = [
 		cite: "processing/engines/audio_engine.cpp:1063-1066 (on while sent to, 12 s hold); model/mod_controllable/mod_controllable_audio.cpp:272-274; hardware run on 1.4: about 1.2 µs a sample, 5.4% of the budget",
 		learnMore: {"label": "Setting the reverb send", "url": "https://delugecommunity.com/guidebook/11-effects/07-reverb/#setting-reverb-send-amount"},
 		detect(a) {
-			return (a.reverbSenders || []).map((name) => ({ subject: name, message: `${name} sends to the reverb, which keeps it running (about 5% of the CPU).` }));
+			return a.reverbSenders.map((name) => ({ subject: name, message: `${name} sends to the reverb, which keeps it running (about 5% of the CPU).` }));
 		},
 	},
 	{
@@ -584,7 +585,7 @@ export const RULES: Rule[] = [
 		why: "A row with no notes still loads its samples and costs about 0.1% of the CPU (measured on 1.3). If you don't play it live, delete it: hold a pad in the row and press SAVE/DELETE.",
 		cite: "hardware run on 1.3: 32 silent kit rows cost about 3% of the render budget; gui/views/instrument_clip_view.cpp:588-630 (SAVE/DELETE with one pad of a kit row held deletes the row)",
 		detect(a) {
-			const kits = new Map<XmlNode, Sound[]>();
+			const kits = new Map<XmlNode, [Sound, ...Sound[]]>();
 			for (const s of a.sounds) {
 				if (!s.kitNode) continue;
 				const rows = kits.get(s.kitNode);
@@ -682,7 +683,7 @@ export function runRules(analysis: Analysis, { otherUsers = null, rules = RULES 
 			rule: rule.id,
 			kind,
 			title: rule.title,
-			gist: rule.gist ?? null,
+			gist: rule.gist,
 			why: rule.why ?? null,
 			cite: rule.cite,
 			learnMore: rule.learnMore ?? null,

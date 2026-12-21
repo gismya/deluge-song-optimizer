@@ -12,7 +12,9 @@ serve (ES modules don't load over `file://`):
 Open <http://localhost:8000/>. Build again after a change. Node runs the `.ts` files as they are (type stripping, Node
 22.18 or later), so the tests and the tools in `tools/` need no build.
 
-- `npm run typecheck`: tsc over everything, the tests and tools included (`tsconfig.json`).
+- `npm run typecheck`: tsc over everything, the tests and tools included (`tsconfig.json`), then `lib/` on its own
+  without the DOM or Node (`tsconfig.lib.json`): `lib-env.d.ts` declares the few APIs `lib/` uses that the browser and
+  Node both have (timers, `TextEncoder`, the zip inflater's streams), so "`lib/` has no DOM" is checked.
 - `npm test`: the tests (`node --test`).
 - `npm run build`: `tools/build_site.ts` empties `dist/`, compiles `app.ts`, `help.ts` and the `lib/` modules they
   import (`tsconfig.build.json`, no Node types), and copies `index.html`, `help.html`, `style.css` and `_headers` next to
@@ -23,7 +25,13 @@ Relative imports name the `.ts` file (`./lib/zip.ts`); tsc rewrites them to `.js
 works under type stripping (no enums, namespaces or parameter properties), and types come in with `import type`.
 The data the modules hand each other is typed in `lib/types.ts`: the package, the scanned song, the analysis, the rules
 table and its findings, the advice groups, the check session, the planner's output and the write-back plan. The SysEx
-messages are typed in `lib/sysexfs.ts`.
+messages are typed in `lib/sysexfs.ts` (`FR.NO_FILE` is the literal 4; a name that isn't a FatFS result is a type
+error). `RuleId` lists the rules table's ids, so a comparison like `f.rule === "F-format"` is checked.
+
+`noUncheckedIndexedAccess` is on: reading `a[i]` or `map[key]` may give `undefined`. The byte, sample and character
+loops (packing, CRC, decoding, resampling, the XML scanner) say `a[i]!` where the loop bounds keep `i` in range;
+elsewhere the code destructures, iterates with `entries()`, uses `.at()` or checks. The tests use `must()` and
+`first(items, n)` from `test/helpers.ts`, which assert and narrow.
 
 "Try an example song" opens `DEMO`, a made-up song with generated samples, built in the browser (`lib/example.ts`).
 It trips every check except "Many sounds" and "Other songs use these samples too".
@@ -82,11 +90,12 @@ so the Node there needs type stripping (22.18 or later):
 
 ## Adding a check
 
-Each check is one entry in the `RULES` table in `lib/rules.ts`, and nothing else needs adding. The comment at the top
-of that file describes the fields, and `lib/types.ts` types them (`Rule`, a union by `kind`; what `detect` returns is
-`ErrorDetected`, `FixDetected` or `AdviceDetected`), so `npm run typecheck` says when an entry or a finding misses one:
+Each check is one entry in the `RULES` table in `lib/rules.ts`. The comment at the top of that file describes the
+fields, and `lib/types.ts` types them (`Rule`, a union by `kind`; what `detect` returns is `ErrorDetected`,
+`FixDetected` or `AdviceDetected`), so `npm run typecheck` says when an entry or a finding misses one:
 
-- `id`, `kind` (`error`, `fix` or `advice`) and `title`;
+- `id`, `kind` (`error`, `fix` or `advice`) and `title`. The id goes in `RuleId` in `lib/types.ts` too (a test checks
+  the two match);
 - `gist`, a dozen words, and `when`, what makes it fire;
 - `ticked`, for fixes: whether the box starts ticked;
 - `heavy`, for advice: the setting is heavy enough that voice priority matters ("Voice priority" fires on it);

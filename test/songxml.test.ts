@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseXml, field, scanSong, spliceText, paramValues } from "../lib/songxml.ts";
-import { latin1 } from "./helpers.ts";
+import { latin1, first, must } from "./helpers.ts";
 import type { Span } from "../lib/types.ts";
 
 const kitSong = latin1(readFileSync(new URL("./fixtures/kit_song.XML", import.meta.url)));
@@ -12,7 +12,7 @@ test("parseXml reads attributes in either quote style and element text", () => {
 	const t = `<?xml version="1.0"?>\n<a x="1" y='two'><b>text & more</b><c/></a>`;
 	const { roots } = parseXml(t);
 	assert.equal(roots.length, 1);
-	const a = roots[0];
+	const [a] = first(roots, 1);
 	assert.equal(a.name, "a");
 	assert.equal(field(a, "x")?.value, "1");
 	assert.equal(field(a, "y")?.value, "two");
@@ -51,15 +51,15 @@ test("kit_song: finds every sample reference, attribute form, with value positio
 		],
 	);
 	for (const r of active) assert.equal(at(kitSong, r.span), r.path, "span covers exactly the path");
-	const kick = active[0];
+	const kick = must(active[0]);
 	assert.equal(kick.positions.startSamplePos?.value, 0);
 	assert.equal(kick.positions.endSamplePos?.value, 440999955);
 	assert.equal(at(kitSong, kick.positions.endSamplePos!), "440999955");
 	assert.equal(kick.context.kind, "sound");
 	assert.equal(kick.context.name, "KICK");
-	const synth = active[2];
+	const synth = must(active[2]);
 	assert.deepEqual([synth.positions.startSamplePos?.value, synth.positions.endSamplePos?.value], [500, 25000]);
-	const aud3 = active[6];
+	const aud3 = must(active[6]);
 	assert.equal(aud3.context.kind, "audioClip");
 	assert.equal(aud3.context.name, "AUD3");
 	assert.deepEqual([aud3.positions.startSamplePos?.value, aud3.positions.endSamplePos?.value], [0, 25013]);
@@ -129,14 +129,14 @@ test("official element form, sampleRanges, wavetables, old sound-level fileName,
 		{ owner: "sound", path: "SAMPLES/old.wav", wt: false, active: true },
 		{ owner: "osc1", path: "SAMPLES/stale.wav", wt: false, active: false },
 	]);
-	const low = s.refs[0];
+	const low = must(s.refs[0]);
 	assert.equal(at(elementSong, low.span), "SAMPLES/Pads/R&B low.wav");
 	assert.deepEqual(
 		Object.fromEntries(Object.entries(low.positions).map(([k, v]) => [k, v.value])),
 		{ startSamplePos: 100, endSamplePos: 48000, startLoopPos: 1000, endLoopPos: 40000 },
 	);
 	assert.equal(at(elementSong, low.positions.endLoopPos!), "40000");
-	assert.equal(s.refs[1].positions.endSamplePos?.value, 9999999);
+	assert.equal(s.refs[1]?.positions.endSamplePos?.value, 9999999);
 	assert.equal(s.firmwareVersion, "3.1.5");
 	const pad = s.sounds.find((x) => x.name === "PAD");
 	assert.ok(pad);
@@ -185,8 +185,9 @@ test("spliceText refuses overlapping edits", () => {
 test("latin1 bytes survive a scan and splice untouched", () => {
 	const t = `<song><instruments><sound name="K\x81ck"><osc1 type="sample" fileName="SAMPLES/K\x81ck.wav"><zone startSamplePos="0" endSamplePos="10"/></osc1></sound></instruments></song>\n`;
 	const s = scanSong(t);
-	assert.equal(s.refs[0].path, "SAMPLES/K\x81ck.wav");
-	const out = spliceText(t, [{ ...s.refs[0].positions.endSamplePos!, value: "9" }]);
+	const [ref] = first(s.refs, 1);
+	assert.equal(ref.path, "SAMPLES/K\x81ck.wav");
+	const out = spliceText(t, [{ ...ref.positions.endSamplePos!, value: "9" }]);
 	assert.equal(out, t.replace('endSamplePos="10"', 'endSamplePos="9"'));
 });
 
@@ -269,7 +270,7 @@ const clipParamsSong = `<?xml version="1.0" encoding="UTF-8"?>
 
 test("what moves a sample's pitch, read from the sound and from the clips that play it", () => {
 	const s = scanSong(clipParamsSong);
-	const by = (name: string, i = 0) => s.sounds.filter((x) => x.name === name)[i];
+	const by = (name: string, i = 0) => must(s.sounds.filter((x) => x.name === name)[i], name);
 	const lead = by("LEAD");
 	// osc2 (the oscBPitch target) is linear already; portamento moves osc1. Velocity sets pitch once per note: no move.
 	assert.deepEqual(lead.pitchMovers, ["portamento"]);
@@ -302,7 +303,7 @@ test("reverb senders: sounds a clip plays, kits, audio clips and clip params; no
 		<audioClip trackName="VOX" filePath="SAMPLES/vox.wav"><params reverbAmount="0x10000000"/></audioClip>
 	</sessionClips>
 </song>`);
-	assert.deepEqual(s.reverbSenders?.sort(), ["AUTOMATED", "VOX", "WET"]);
+	assert.deepEqual(s.reverbSenders.toSorted(), ["AUTOMATED", "VOX", "WET"]);
 });
 
 test("param strings: both of the firmware's forms, with and without automation", () => {
@@ -324,30 +325,30 @@ const synthSong = (sound: string, clip = "") => `<?xml version="1.0"?>
 
 test("clip automation counts: the longest release a clip automates to", () => {
 	const flat = scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/><defaultParams><envelope1 release="0x80000000"/></defaultParams></sound>`));
-	assert.equal(flat.sounds[0].release, -2147483648);
+	assert.equal(must(flat.sounds[0]).release, -2147483648);
 	const auto = scanSong(
 		synthSong(
 			`<sound presetName="S"><osc1 type="saw"/><defaultParams><envelope1 release="0x80000000"/></defaultParams></sound>`,
 			`<soundParams><envelope1 release="0x80000000${"30000000"}${"00000000"}"/></soundParams>`,
 		),
 	);
-	assert.equal(auto.sounds[0].release, 0x30000000);
+	assert.equal(must(auto.sounds[0]).release, 0x30000000);
 });
 
 test("a synth's arpeggiator is in its clips; a kit clip's doesn't turn on its rows'", () => {
 	const off = scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="off"/>`));
 	const on = scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="up"/>`));
-	assert.equal(off.sounds[0].arp, false);
-	assert.equal(on.sounds[0].arp, true);
+	assert.equal(must(off.sounds[0]).arp, false);
+	assert.equal(must(on.sounds[0]).arp, true);
 	const kit = scanSong(`<?xml version="1.0"?>
 <song><instruments><kit presetName="K"><soundSources><sound name="A"><osc1 type="saw"/></sound></soundSources></kit></instruments>
 <sessionClips><instrumentClip instrumentPresetName="K"><arpeggiator mode="up"/><noteRows><noteRow drumIndex="0" noteData="0x00000000000000184014"/></noteRows></instrumentClip></sessionClips></song>`);
-	assert.equal(kit.sounds[0].arp, false);
+	assert.equal(must(kit.sounds[0]).arp, false);
 });
 
 test("filters: on as the firmware decides, and what keeps each on", () => {
 	const f = (attrs: string, cables = "", mode = "") =>
-		scanSong(synthSong(`<sound presetName="S" ${mode}><osc1 type="saw"/><defaultParams ${attrs}><patchCables>${cables}</patchCables></defaultParams></sound>`)).sounds[0].filters;
+		scanSong(synthSong(`<sound presetName="S" ${mode}><osc1 type="saw"/><defaultParams ${attrs}><patchCables>${cables}</patchCables></defaultParams></sound>`)).sounds[0]?.filters;
 	const open = 'lpfFrequency="0x7FFFFFFF" hpfFrequency="0x80000000"';
 	assert.deepEqual(f(open), { lpf: null, hpf: null });
 	assert.deepEqual(f('lpfFrequency="0x40000000" hpfFrequency="0x00000000"'), { lpf: "set", hpf: "set" });
@@ -380,15 +381,15 @@ test("analog delay: on when ANALOG and feedback above 0, for played sounds (not 
 	<instrumentClip instrumentPresetName="MUTED"><noteRows><noteRow y="60" muted="1" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 	<instrumentClip instrumentPresetName="K"><kitParams delayFeedback="0x20000000"/><noteRows><noteRow drumIndex="0" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 </sessionClips></song>`);
-	assert.deepEqual(song.analogDelays?.map((d) => d.name).sort(), ["K", "ON", "the song"]);
+	assert.deepEqual(song.analogDelays.map((d) => d.name).sort(), ["K", "ON", "the song"]);
 });
 
 test("arpeggiator chords and ratchets: amount and probability both up; no chords on kit rows", () => {
 	const arpSong = (params: string) =>
-		scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="up"/><soundParams ${params}/>`)).sounds[0].arpNotes;
+		scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="up"/><soundParams ${params}/>`)).sounds[0]?.arpNotes;
 	assert.deepEqual(arpSong('chordPolyphony="0x40000000" chordProbability="0x00000000"'), { ratchets: false, chords: true });
 	assert.deepEqual(arpSong('chordPolyphony="0x40000000" chordProbability="0x80000000"'), { ratchets: false, chords: false });
 	assert.deepEqual(arpSong('ratchetAmount="0x00000000" ratchetProbability="0x10000000"'), { ratchets: true, chords: false });
 	const off = scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="off"/><soundParams ratchetAmount="0x00000000" ratchetProbability="0x10000000"/>`));
-	assert.deepEqual(off.sounds[0].arpNotes, { ratchets: false, chords: false });
+	assert.deepEqual(must(off.sounds[0]).arpNotes, { ratchets: false, chords: false });
 });

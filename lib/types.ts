@@ -2,6 +2,8 @@
 // table, the advice groups, the check session, the planner's output and the write-back plan. Types only: nothing here
 // runs. Types used inside one module live beside it.
 
+import type { DirLine } from "./sysexfs.ts";
+
 // ---- a song package (package.ts) ----
 
 /** A file of a package, or one given to packageFromFiles: its path from the card root, size, and lazy bytes. */
@@ -65,15 +67,8 @@ export type Package = FilesPackage | DevicePackage;
 
 // ---- the card's file system (sysexfs.ts SysexFs is one; the tests' fakes are others) ----
 
-/** A folder entry as the Deluge lists it. isDir: the FAT directory attribute (0x10). */
-export interface DirEntry {
-	name: string;
-	size: number;
-	date: number;
-	time: number;
-	attr: number;
-	isDir: boolean;
-}
+/** A folder entry as the Deluge lists it (sysexfs.ts DirLine). isDir: the FAT directory attribute (0x10). */
+export type DirEntry = DirLine & { isDir: boolean };
 
 export interface Progress {
 	done: number;
@@ -236,15 +231,15 @@ export interface AnalogDelay {
 	sound?: number;
 }
 
-/** scanSong's result. A text without a song element has only the first four. */
+/** scanSong's result (a text without a song element has none of these). samplesPerTick: null without a tempo. */
 export interface SongScan {
 	firmwareVersion: string | null;
-	samplesPerTick?: number | null;
+	samplesPerTick: number | null;
 	refs: SongRef[];
 	sounds: Sound[];
 	audioClips: AudioClipInfo[];
-	reverbSenders?: string[];
-	analogDelays?: AnalogDelay[];
+	reverbSenders: string[];
+	analogDelays: AnalogDelay[];
 }
 
 // ---- audio files (audio.ts) ----
@@ -356,8 +351,8 @@ export interface Analysis {
 	files: Map<string, AnalysisFile>;
 	sounds: Sound[];
 	audioClips: AudioClipInfo[];
-	reverbSenders?: string[];
-	analogDelays?: AnalogDelay[];
+	reverbSenders: string[];
+	analogDelays: AnalogDelay[];
 	onCard: boolean;
 }
 
@@ -429,6 +424,33 @@ export interface VoiceEstimate {
 
 export type RuleKind = "error" | "fix" | "advice";
 
+/** The rules table's ids (rules.ts RULES; a test checks the two match), so a comparison with one is checked. */
+export type RuleId =
+	| "E-missing"
+	| "E-unloadable"
+	| "F-rate"
+	| "F-mono-safe"
+	| "F-mono-side"
+	| "F-mono-stereo"
+	| "F-bits"
+	| "F-format"
+	| "A-timestretch"
+	| "A-clip-stretch"
+	| "A-unison"
+	| "A-poly"
+	| "A-arp-notes"
+	| "A-pitch-moves"
+	| "A-delay"
+	| "A-dx7"
+	| "A-grain"
+	| "A-drive"
+	| "A-filters"
+	| "A-reverb"
+	| "A-many-sounds"
+	| "A-unused-rows"
+	| "A-priority"
+	| "A-shared";
+
 export type Saving = "CPU" | "RAM" | "SD";
 
 export interface LearnMore {
@@ -484,7 +506,7 @@ export interface AdviceDetected {
 	detail?: string | null;
 	file?: string;
 	/** The fix rule whose ticked fix on `file` takes care of it alone. */
-	solvedBy?: string | null;
+	solvedBy?: RuleId | null;
 	/** The stereo files the sound plays (A-unison). */
 	stereoFiles?: string[];
 	/** Its place in the card (A-filters sorts by it). */
@@ -500,10 +522,10 @@ interface DetectedByKind {
 /** The fields runRules gives every finding, before the detected ones (which may override them). */
 export interface FindingHead<K extends RuleKind> {
 	id: string;
-	rule: string;
+	rule: RuleId;
 	kind: K;
 	title: string;
-	gist: string | null;
+	gist: string;
 	why: string | null;
 	cite: string;
 	learnMore: LearnMore | null;
@@ -518,7 +540,7 @@ export type AdviceFinding = FindingHead<"advice"> & AdviceDetected;
 export type Finding = ErrorFinding | FixFinding | AdviceFinding;
 
 interface RuleBase<K extends RuleKind> {
-	id: string;
+	id: RuleId;
 	kind: K;
 	title: string;
 	/** Its one line on the help page, a dozen words. */
@@ -569,9 +591,9 @@ export interface AdviceItem {
 
 /** One card: an advice rule's findings. silent: findings left out because their sound doesn't play. */
 export interface AdviceGroup {
-	readonly rule: string;
+	readonly rule: RuleId;
 	readonly title: string;
-	readonly gist: string | null;
+	readonly gist: string;
 	readonly why: string | null;
 	readonly learnMore: LearnMore | null;
 	readonly items: readonly AdviceItem[];
@@ -722,11 +744,4 @@ export interface WriteProgress {
 	count: number;
 	done: number;
 	total: number;
-}
-
-/** A failed write-back: what it finished, and the temporary file it left or deleted. */
-export interface WriteFailure extends Error {
-	written?: string[];
-	cleanedUp?: boolean;
-	tempFile?: string;
 }

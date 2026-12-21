@@ -5,10 +5,10 @@ import { parseXml } from "../lib/songxml.ts";
 import { parseAudio } from "../lib/audio.ts";
 import { soundRecords } from "../lib/load.ts";
 import { adviceGroups } from "../lib/report.ts";
-import { must } from "./helpers.ts";
-import type { AdviceFinding, Analysis, AnalysisFile, AudioClipInfo, AudioInfo, ClipInfo, Finding, ResolvedRef, Rule, Sound, XmlNode } from "../lib/types.ts";
+import { first, must } from "./helpers.ts";
+import type { AdviceFinding, Analysis, AnalysisFile, AudioClipInfo, AudioInfo, ClipInfo, Finding, ResolvedRef, Rule, RuleId, Sound, XmlNode } from "../lib/types.ts";
 
-const node = (xml: string): XmlNode => parseXml(xml).roots[0];
+const node = (xml: string): XmlNode => must(parseXml(xml).roots[0]);
 
 // An analysis built for the advice rules: the fields they read as the test sets them, the rest neutral (empty, off or
 // null, which the rules read as they read a missing field).
@@ -44,11 +44,13 @@ const sound = (name: string, more: Partial<Sound> = {}): Sound => ({
 const analysis = (sounds: Sound[], more: Partial<Analysis> = {}): Analysis => ({
 	songPath: "SONGS/T.XML",
 	songText: "",
-	scan: { firmwareVersion: null, refs: [], sounds, audioClips: [] },
+	scan: { firmwareVersion: null, samplesPerTick: null, refs: [], sounds, audioClips: [], reverbSenders: [], analogDelays: [] },
 	sounds,
 	audioClips: [],
 	refs: [],
 	files: new Map(),
+	reverbSenders: [],
+	analogDelays: [],
 	onCard: false,
 	...more,
 });
@@ -77,7 +79,7 @@ const ref = (fields: Partial<ResolvedRef> & Pick<ResolvedRef, "owner" | "path" |
 	...fields,
 });
 // The findings of an advice rule
-const advice = (findings: Finding[], rule: string) => findings.filter((f): f is AdviceFinding => f.kind === "advice" && f.rule === rule);
+const advice = (findings: Finding[], rule: RuleId) => findings.filter((f): f is AdviceFinding => f.kind === "advice" && f.rule === rule);
 
 test("advice says the setting's why once, and each sound it applies to as a subject with a short detail", () => {
 	const findings = runRules(
@@ -93,9 +95,10 @@ test("advice says the setting's why once, and each sound it applies to as a subj
 		stretch.map((f) => f.subject),
 		["VOX_D", "VOX_D2"],
 	);
-	assert.match(stretch[0].why ?? "", /most expensive way to play a sample/);
-	assert.equal(stretch[0].why, stretch[1].why, "one explanation for the whole setting");
-	assert.doesNotMatch(stretch[0].detail ?? "", /most expensive/, "the per-sound detail doesn't repeat the why");
+	const [vox, vox2] = first(stretch, 2);
+	assert.match(vox.why ?? "", /most expensive way to play a sample/);
+	assert.equal(vox.why, vox2.why, "one explanation for the whole setting");
+	assert.doesNotMatch(vox.detail ?? "", /most expensive/, "the per-sound detail doesn't repeat the why");
 
 	const unison = advice(findings, "A-unison");
 	assert.deepEqual(
@@ -105,7 +108,7 @@ test("advice says the setting's why once, and each sound it applies to as a subj
 			["BASS", "UNISON 2"],
 		],
 	);
-	const poly = advice(findings, "A-poly")[0];
+	const [poly] = first(advice(findings, "A-poly"), 1);
 	assert.equal(poly.subject, "PAD");
 	assert.equal(poly.detail, "arpeggiator on, long release, Max Voices 8");
 	assert.match(poly.why ?? "", /MAX VOICES/);
@@ -143,8 +146,8 @@ test("samples with moving pitch: one card, the sounds and what moves them", () =
 		moving.map((f) => [f.subject, f.detail]),
 		[["LEAD", "LFO 1, portamento"]],
 	);
-	assert.match(moving[0].why ?? "", /INTERPOLATION/);
-	assert.match(moving[0].why ?? "", /LINEAR/);
+	assert.match(moving[0]?.why ?? "", /INTERPOLATION/);
+	assert.match(moving[0]?.why ?? "", /LINEAR/);
 });
 
 test("kit rows with no notes: one line per kit, only for kits some clip plays", () => {
@@ -238,7 +241,7 @@ test("audio clip stretched in real time: by rate, transpose or a length that doe
 		clip("LINKEDUP", { pitchSpeedIndependent: false, cents: 10 }),
 	];
 	const a = analysis([], {
-		scan: { firmwareVersion: null, samplesPerTick: spt, refs: [], sounds: [], audioClips: clips },
+		scan: { firmwareVersion: null, samplesPerTick: spt, refs: [], sounds: [], audioClips: clips, reverbSenders: [], analogDelays: [] },
 		audioClips: clips,
 		refs: clips.map((c) => ref({ owner: "audioClip", attr: "filePath", path: c.path, resolved: c.path, context: { kind: "audioClip", name: c.name } })),
 		files: new Map([
@@ -295,7 +298,7 @@ test("unison: the stereo files are the sound's own, even when another sound has 
 	});
 	const unison = advice(runRules(a), "A-unison");
 	assert.equal(unison.length, 1);
-	assert.deepEqual(unison[0].stereoFiles, []);
+	assert.deepEqual(unison[0]?.stereoFiles, []);
 });
 
 test("voice priority: only a heavy check's finding on a sound that plays counts", () => {
@@ -348,7 +351,7 @@ function oneShotCrash(more: Partial<Sound> = {}) {
 	const kick = sound("KICK", { inKit: true, kitNode: kit, kitName: "808", clips: playing });
 	const path = "SAMPLES/crash.wav";
 	return analysis([crash, kick], {
-		scan: { firmwareVersion: null, samplesPerTick: spt, refs: [], sounds: [crash, kick], audioClips: [] },
+		scan: { firmwareVersion: null, samplesPerTick: spt, refs: [], sounds: [crash, kick], audioClips: [], reverbSenders: [], analogDelays: [] },
 		refs: [ref({ owner: "osc1", path, active: true, resolved: path, context: { kind: "sound", name: "CRASH", inKit: true, soundIndex: 0 } })],
 		files: new Map([[path, file(path, { container: "wav", rate: 44100, frames: 8 * 44100, channels: 1, bits: 16, dataOffset: 44, formatTag: 1 })]]),
 	});
@@ -398,4 +401,35 @@ test("voice priority reads `heavy` from the table runRules runs", () => {
 	const light = RULES.map((r): Rule => (r.kind === "advice" && r.id === "A-unison" ? { ...r, heavy: false } : r));
 	assert.equal(advice(runRules(a), "A-priority").length, 1);
 	assert.equal(advice(runRules(a, { rules: light }), "A-priority").length, 0, "unison isn't heavy in this table");
+});
+
+test("RuleId is exactly the rules table's ids", () => {
+	// a Record over RuleId: a missing or extra id is a type error here, and a table id the type lacks fails below
+	const ids: Record<RuleId, true> = {
+		"E-missing": true,
+		"E-unloadable": true,
+		"F-rate": true,
+		"F-mono-safe": true,
+		"F-mono-side": true,
+		"F-mono-stereo": true,
+		"F-bits": true,
+		"F-format": true,
+		"A-timestretch": true,
+		"A-clip-stretch": true,
+		"A-unison": true,
+		"A-poly": true,
+		"A-arp-notes": true,
+		"A-pitch-moves": true,
+		"A-delay": true,
+		"A-dx7": true,
+		"A-grain": true,
+		"A-drive": true,
+		"A-filters": true,
+		"A-reverb": true,
+		"A-many-sounds": true,
+		"A-unused-rows": true,
+		"A-priority": true,
+		"A-shared": true,
+	};
+	assert.deepEqual(Object.keys(ids), RULES.map((r) => r.id));
 });

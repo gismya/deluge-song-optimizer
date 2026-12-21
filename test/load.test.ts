@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { releaseSamples, decaySamples, voiceModel, simulate, estimateVoices, soundRecords, tailOf } from "../lib/load.ts";
 import { scanSong, rowNotes, parseXml } from "../lib/songxml.ts";
 import { parseAudio } from "../lib/audio.ts";
-import { must } from "./helpers.ts";
+import { first, must } from "./helpers.ts";
 import type { SoundVoicing } from "../lib/load.ts";
 import type { AnalysisFile, Note, XmlNode } from "../lib/types.ts";
 
@@ -18,14 +18,14 @@ test("release times follow the firmware's table: shortest ~6 ms, middle ~2.4 s, 
 });
 
 test("note hex: position and length from every per-note width", () => {
-	const row = (attr: string): XmlNode => parseXml(`<noteRow ${attr}/>`).roots[0];
+	const row = (attr: string): XmlNode => must(parseXml(`<noteRow ${attr}/>`).roots[0]);
 	const hex = (pos: number, len: number) => pos.toString(16).padStart(8, "0") + len.toString(16).padStart(8, "0") + "40" + "40" + "14" + "0000" + "00";
 	assert.deepEqual(rowNotes(row(`noteDataWithSplitProb="0x${hex(0, 24)}${hex(96, 24)}"`)), [
 		[0, 24],
 		[96, 24],
 	]);
 	assert.deepEqual(rowNotes(row('noteData="0x0000000C0000000C4014"')), [[12, 12]]);
-	assert.deepEqual(rowNotes(parseXml("<noteRow><notes><note pos='48' length='6'/></notes></noteRow>").roots[0]), [[48, 6]]);
+	assert.deepEqual(rowNotes(must(parseXml("<noteRow><notes><note pos='48' length='6'/></notes></noteRow>").roots[0])), [[48, 6]]);
 });
 
 const synth = (more: SoundVoicing = {}): SoundVoicing => ({ oscTypes: ["saw"], loopModes: [], polyphonic: "poly", mode: "subtractive", maxVoices: null, arp: false, env: { release: -2147483648 }, ...more });
@@ -142,7 +142,7 @@ const analysisOf = (song: string, files: Map<string, Pick<AnalysisFile, "info" |
 
 test("plays: a note in a row that isn't muted; a row whose notes are all muted plays nothing but isn't empty", () => {
 	const files = new Map(["k", "r", "c"].map((n) => [`SAMPLES/${n}.wav`, mono]));
-	const [kick, rim, cowb] = soundRecords(analysisOf(kitSong, files));
+	const [kick, rim, cowb] = first(soundRecords(analysisOf(kitSong, files)), 3);
 	assert.deepEqual([kick.plays, kick.hasNotes], [true, true]);
 	assert.deepEqual([rim.plays, rim.hasNotes], [false, true], "a muted row plays nothing (note_row.cpp:2153), but deleting it loses notes");
 	assert.deepEqual([cowb.plays, cowb.hasNotes], [false, false]);
@@ -152,7 +152,7 @@ test("plays: a note in a row that isn't muted; a row whose notes are all muted p
 
 test("a sound's record without a tempo still says whether it plays, but has no voice counts", () => {
 	const files = new Map(["k", "r", "c"].map((n) => [`SAMPLES/${n}.wav`, mono]));
-	const [kick] = soundRecords(analysisOf(kitSong.replace(' timePerTimerTick="100"', ""), files));
+	const [kick] = first(soundRecords(analysisOf(kitSong.replace(' timePerTimerTick="100"', ""), files)), 1);
 	assert.equal(kick.plays, true);
 	assert.deepEqual([kick.avg, kick.peak], [null, null]);
 });
@@ -200,7 +200,7 @@ test("stereo files: the stereo samples a sound plays, matched by the sound, not 
 	const song = kitSong.replace('<sound name="RIM">', '<sound name="KICK">').replace('<noteRow drumIndex="1" muted="1"', '<noteRow drumIndex="1"');
 	const stereo = { ...mono, info: { ...mono.info, channels: 2 } };
 	const files = new Map([["SAMPLES/k.wav", mono], ["SAMPLES/r.wav", stereo], ["SAMPLES/c.wav", stereo]]);
-	const [kick, kick2, cowb] = soundRecords(analysisOf(song, files));
+	const [kick, kick2, cowb] = first(soundRecords(analysisOf(song, files)), 3);
 	assert.deepEqual(kick.stereoFiles, [], "the first KICK plays a mono file, whatever the other KICK plays");
 	assert.deepEqual(kick2.stereoFiles, ["SAMPLES/r.wav"]);
 	assert.deepEqual(cowb.stereoFiles, ["SAMPLES/c.wav"]);
@@ -214,8 +214,8 @@ test("stereo files: a wavetable renders mono and no stereo fix touches it, so it
 		["SAMPLES/r.wav", { ...stereo, wavetable: true }], // a file with a wavetable chunk, played by a sample oscillator
 		["SAMPLES/c.wav", stereo],
 	]);
-	const [kick, rim, cowb] = soundRecords(analysisOf(song, files));
-	assert.deepEqual([kick?.stereoFiles, rim?.stereoFiles, cowb?.stereoFiles], [[], [], ["SAMPLES/c.wav"]]);
+	const [kick, rim, cowb] = first(soundRecords(analysisOf(song, files)), 3);
+	assert.deepEqual([kick.stereoFiles, rim.stereoFiles, cowb.stereoFiles], [[], [], ["SAMPLES/c.wav"]]);
 });
 
 test("a voice simulation that fails leaves the records without voice counts, and the estimate out", () => {
@@ -228,14 +228,14 @@ test("a voice simulation that fails leaves the records without voice counts, and
 	const warned: unknown[] = [];
 	console.warn = (...args: unknown[]) => warned.push(args);
 	try {
-		const [kick, rim, cowb] = soundRecords(a);
-		assert.deepEqual([kick, rim, cowb].map((r) => [r?.plays, r?.hasNotes, r?.avg, r?.peak]), [
+		const [kick, rim, cowb] = first(soundRecords(a), 3);
+		assert.deepEqual([kick, rim, cowb].map((r) => [r.plays, r.hasNotes, r.avg, r.peak]), [
 			[true, true, null, null],
 			[false, true, null, null],
 			[false, false, null, null],
 		]);
-		assert.deepEqual(kick?.tail, { kind: "sample", long: false });
-		assert.deepEqual(kick?.stereoFiles, []);
+		assert.deepEqual(kick.tail, { kind: "sample", long: false });
+		assert.deepEqual(kick.stereoFiles, []);
 		assert.equal(estimateVoices(a), null);
 		assert.equal(warned.length, 1, "said once");
 	} finally {

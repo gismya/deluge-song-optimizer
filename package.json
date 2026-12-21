@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node tools/build_site.ts",
     "build:dev": "node tools/build_site.ts --dev",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.lib.json",
     "test": "node --test \"test/*.test.ts\""
   },
   "devDependencies": {

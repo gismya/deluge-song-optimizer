@@ -16,7 +16,7 @@ const CRC_TABLE = (() => {
 
 export function crc32(bytes: Uint8Array, crc = 0): number {
 	let c = (crc ^ 0xffffffff) >>> 0;
-	for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+	for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
 	return (c ^ 0xffffffff) >>> 0;
 }
 
@@ -27,7 +27,7 @@ async function inflateRaw(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
 
 function latin1(bytes: Uint8Array): string {
 	let s = "";
-	for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+	for (const b of bytes) s += String.fromCharCode(b);
 	return s;
 }
 

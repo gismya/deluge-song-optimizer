@@ -7,7 +7,24 @@
 // rename fails, the original goes back. The samples go first and the song last, so the song never names a file that
 // isn't there.
 
-import type { CardFs, Optimized, Package, PlannedFile, WriteFailure, WritePlan, WriteProgress } from "./types.ts";
+import type { CardFs, Optimized, Package, PlannedFile, WritePlan, WriteProgress } from "./types.ts";
+
+/**
+ * A write-back that stopped: what it finished (whole, under their real names), whether the temporary file it was
+ * writing is gone, and that file (null: it hadn't started one). cause: what went wrong underneath.
+ */
+export class WriteError extends Error {
+	written: string[];
+	cleanedUp: boolean;
+	tempFile: string | null;
+	constructor(message: string, { written, cleanedUp, tempFile, cause }: { written: string[]; cleanedUp: boolean; tempFile: string | null; cause?: unknown }) {
+		super(message, { cause });
+		this.name = "WriteError";
+		this.written = written;
+		this.cleanedUp = cleanedUp;
+		this.tempFile = tempFile;
+	}
+}
 
 const dirOf = (p: string): string => (p.lastIndexOf("/") < 0 ? "" : p.slice(0, p.lastIndexOf("/")));
 
@@ -43,8 +60,8 @@ export async function tempName(fs: Pick<CardFs, "stat">, path: string, ext = "TM
 
 /**
  * Write plan.files to the card. onProgress({file, index, count, done, total}) per block, where done/total count
- * bytes over the whole write. Returns {written: [path]}. On an error, throws it with .written (the files already
- * complete under their real names) and .cleanedUp (whether the temp file is gone).
+ * bytes over the whole write. Returns {written: [path], leftovers: [path]} (leftovers: replaced originals it couldn't
+ * delete). On an error, throws a WriteError with its message, what it finished and its temp file.
  */
 export async function writeToDevice(
 	fs: CardFs,
@@ -55,14 +72,10 @@ export async function writeToDevice(
 	const written: string[] = [];
 	const leftovers: string[] = []; // originals moved aside whose delete failed
 	let base = 0;
-	for (let i = 0; i < plan.files.length; i++) {
-		const f = plan.files[i];
+	for (const [i, f] of plan.files.entries()) {
 		const progress = (done: number) => onProgress({ file: f.path, index: i, count: plan.files.length, done: base + done, total });
-		if (!f.replace && (await fs.stat(f.path))) {
-			const e: WriteFailure = new Error(`${f.path} appeared on the card while writing. It wasn't touched; the write stopped there.`);
-			e.written = written;
-			throw e;
-		}
+		if (!f.replace && (await fs.stat(f.path)))
+			throw new WriteError(`${f.path} appeared on the card while writing. It wasn't touched; the write stopped there.`, { written: written.slice(), cleanedUp: true, tempFile: null });
 		const temp = await tempName(fs, f.path);
 		try {
 			await fs.writeFile(temp, f.data, { onProgress: (p) => progress(p.done) });
@@ -82,18 +95,15 @@ export async function writeToDevice(
 				await fs.delete(old).catch(() => leftovers.push(old));
 			} else await fs.rename(temp, f.path); // FR_EXIST if f.path appeared meanwhile: f_rename never replaces
 		} catch (thrown) {
-			// the card and the checks above throw Errors
-			const e: WriteFailure = thrown instanceof Error ? thrown : new Error(String(thrown));
-			e.written = written.slice();
-			e.cleanedUp = false;
+			let cleanedUp = false;
 			try {
 				if (await fs.stat(temp)) await fs.delete(temp);
-				e.cleanedUp = true;
+				cleanedUp = true;
 			} catch {
 				/* reported through cleanedUp */
 			}
-			e.tempFile = temp;
-			throw e;
+			const message = thrown instanceof Error ? thrown.message : String(thrown);
+			throw new WriteError(message, { written: written.slice(), cleanedUp, tempFile: temp, cause: thrown });
 		}
 		written.push(f.path);
 		base += f.data.length;

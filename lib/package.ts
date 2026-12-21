@@ -2,7 +2,7 @@
 // Works the same for a zip, a dropped folder or a whole card. Files are read lazily.
 
 import type { CardFs, DevicePackage, FileSource, FilesPackage, FolderEntry, Package, PackageEntry, Progress, TransferStats } from "./types.ts";
-import { codeOf } from "./sysexfs.ts";
+import { codeOf, FR } from "./sysexfs.ts";
 
 const clean = (p: string): string => p.replace(/\\/g, "/").replace(/^\.?\/+/, "");
 const junk = (p: string): boolean => p.split("/").some((seg) => seg === "__MACOSX" || seg.startsWith("._") || seg === ".DS_Store");
@@ -12,8 +12,8 @@ function cardRootPrefix(paths: string[]): string {
 	let best: string | null = null;
 	for (const p of paths) {
 		const segs = p.split("/");
-		for (let i = 0; i < segs.length - 1; i++) {
-			if (segs[i].toUpperCase() === "SONGS" && /\.xml$/i.test(p)) {
+		for (const [i, seg] of segs.slice(0, -1).entries()) {
+			if (seg.toUpperCase() === "SONGS" && /\.xml$/i.test(p)) {
 				const prefix = segs.slice(0, i).join("/");
 				if (best === null || prefix.length < best.length) best = prefix;
 				break;
@@ -54,7 +54,7 @@ export async function packageFromZip(zipEntries: readonly FileSource[]): Promise
 // point into them, a sample's header is read on its own (readHead), and a whole file only when the analysis needs the
 // audio (stereo classification) or the planner converts it. Whole reads are kept, so nothing is fetched twice.
 
-const NOT_THERE = new Set<unknown>([4, 5]); // FR_NO_FILE, FR_NO_PATH
+const NOT_THERE = new Set<unknown>([FR.NO_FILE, FR.NO_PATH]);
 
 /** A device package's file entry (readHead reads its first bytes alone), or a folder. */
 type DeviceEntry = (PackageEntry & { readHead(n: number): Promise<Uint8Array>; isDir?: undefined }) | FolderEntry;
@@ -161,8 +161,8 @@ export async function packageFromDevice(fs: CardFs, { scanRefs }: { scanRefs?: (
 		},
 		get,
 		listDir,
-		/** Drop a folder's listing (after writing to it), so the next listDir asks the card again. */
-		// drop a folder's listing and the bytes read from files in it (a write can replace them)
+		/** Drop a folder's listing and the bytes read from files in it (a write can replace them), so the next listDir and
+		 * read ask the card again. */
 		forget: (dir: string) => {
 			const d = clean(dir).toLowerCase();
 			dirs.delete(d);

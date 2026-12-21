@@ -9,7 +9,7 @@ import { runRules } from "../lib/rules.ts";
 import { buildOptimized } from "../lib/planner.ts";
 import { scanSong } from "../lib/songxml.ts";
 import { parseAudio, decodeAudio, chunkOrder } from "../lib/audio.ts";
-import { latin1, must } from "./helpers.ts";
+import { latin1, must, first } from "./helpers.ts";
 import { buildTestPackage } from "../tools/make_test_package.ts";
 
 test("kit_song package -> optimized package", async () => {
@@ -44,9 +44,9 @@ test("kit_song package -> optimized package", async () => {
 	const opt = (stem: string) => {
 		const hits = names.filter((n) => new RegExp(`^SAMPLES/MONOTEST/${stem}_OPT_[0-9A-F]{8}\\.WAV$`).test(n));
 		assert.equal(hits.length, 1, `${stem}: one converted file`);
-		return hits[0];
+		return must(hits[0]);
 	};
-	const [KICK, ST16, ST24R] = ["KICK", "ST16", "ST24R"].map(opt);
+	const [KICK, ST16, ST24R] = [opt("KICK"), opt("ST16"), opt("ST24R")];
 	assert.deepEqual(names, [
 		"OPTIMIZED.txt",
 		KICK,
@@ -66,8 +66,9 @@ test("kit_song package -> optimized package", async () => {
 	// Positions rescaled for the 48 kHz file: 25013 frames -> 22981 at 44.1 kHz.
 	const st24 = refs.filter((r) => r.path === ST24R);
 	assert.equal(st24.length, 1);
-	assert.equal(st24[0].positions.startSamplePos?.value, 0);
-	assert.equal(st24[0].positions.endSamplePos?.value, 22981);
+	const [st24ref] = first(st24, 1);
+	assert.equal(st24ref.positions.startSamplePos?.value, 0);
+	assert.equal(st24ref.positions.endSamplePos?.value, 22981);
 	// Positions of files that weren't resampled are unchanged.
 	const st16 = refs.filter((r) => r.path === ST16).map((r) => [r.positions.startSamplePos?.value, r.positions.endSamplePos?.value]);
 	assert.deepEqual(st16, [

@@ -2,7 +2,7 @@
 // the song and the ticked fixes. The page only renders what this returns.
 
 import { RULES, leftOut } from "./rules.ts";
-import type { AdviceFinding, AdviceGroup, AdviceItem, Finding, FixFinding, Rule, SoundRecord } from "./types.ts";
+import type { AdviceFinding, AdviceGroup, AdviceItem, Finding, FixFinding, Rule, RuleId, SoundRecord } from "./types.ts";
 
 /**
  * adviceGroups(findings, records, selected, rules) -> [{rule, title, gist, why, learnMore, items, silent, solved}]
@@ -25,7 +25,7 @@ export function adviceGroups(
 	const rank = new Map(rules.map((r, i) => [r.id, i]));
 	const mono = new Set(rules.filter((r) => r.mono).map((r) => r.id));
 	const fixes = findings.filter((f): f is FixFinding => f.kind === "fix");
-	const tickedFix = (file: string | undefined, rule: (id: string) => boolean) => fixes.find((x) => x.file === file && rule(x.rule) && selected.has(x.id));
+	const tickedFix = (file: string | undefined, rule: (id: RuleId) => boolean) => fixes.find((x) => x.file === file && rule(x.rule) && selected.has(x.id));
 	// per rule: its first finding (the card's title and texts), its items and how many it left out
 	const groups = new Map<string, { first: AdviceFinding; items: AdviceItem[]; silent: number }>();
 	for (const f of findings) {

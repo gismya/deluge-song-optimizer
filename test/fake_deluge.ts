@@ -27,8 +27,8 @@ function unpack(src: Uint8Array, dstMax: number): Uint8Array {
 	if (outLen > dstMax) return new Uint8Array(0);
 	const out = new Uint8Array(outLen);
 	for (let i = 0; i < packets; i++) {
-		const hi = src[8 * i];
-		for (let j = 0; j < 7 && 8 * i + 1 + j < src.length; j++) out[7 * i + j] = src[8 * i + 1 + j] | (hi & (1 << j) ? 0x80 : 0);
+		const hi = src[8 * i]!;
+		for (let j = 0; j < 7 && 8 * i + 1 + j < src.length; j++) out[7 * i + j] = src[8 * i + 1 + j]! | (hi & (1 << j) ? 0x80 : 0);
 	}
 	return out;
 }
@@ -38,9 +38,9 @@ function pack(src: Uint8Array): number[] {
 	for (let i = 0; i < src.length; i += 7) {
 		let hi = 0;
 		const n = Math.min(7, src.length - i);
-		for (let j = 0; j < n; j++) if (src[i + j] & 0x80) hi |= 1 << j;
+		for (let j = 0; j < n; j++) if (src[i + j]! & 0x80) hi |= 1 << j;
 		out.push(hi);
-		for (let j = 0; j < n; j++) out.push(src[i + j] & 0x7f);
+		for (let j = 0; j < n; j++) out.push(src[i + j]! & 0x7f);
 	}
 	return out;
 }
@@ -210,12 +210,14 @@ export class FakeDeluge {
 		}
 		if (msg[0] !== 0xf0 || msg[1] !== 0x00 || msg[2] !== 0x21 || msg[3] !== 0x7b || msg[4] !== 0x01 || msg[5] !== 0x04) return;
 		const msgId = msg[6];
+		if (msgId === undefined) return; // too short to be a request
 		let end = 7;
 		while (end < msg.length - 1 && msg[end] !== 0) end++;
 		// the client's JSON: {op: args}, with the args smsysex.cpp reads
 		const json: Record<string, FakeArgs> = JSON.parse(String.fromCharCode(...msg.subarray(7, end)));
-		const op = Object.keys(json)[0];
-		const args = json[op];
+		const [op] = Object.keys(json);
+		if (op === undefined) return;
+		const args = json[op] ?? {};
 		const payload = end < msg.length - 1 ? msg.subarray(end + 1, msg.length - 1) : new Uint8Array(0);
 		this.pendingFault = this.fault({ op, args, n: this.n++ });
 		if (this.pendingFault === "dropRequest") return;
@@ -261,12 +263,13 @@ export class FakeDeluge {
 		let sid = 0;
 		let min = this.sessionCounter;
 		for (let i = 1; i <= 15; i++) {
-			if (this.sessions[i] === 0) {
+			const last = this.sessions[i] ?? 0;
+			if (last === 0) {
 				sid = i;
 				break;
 			}
-			if (this.sessions[i] < min) {
-				min = this.sessions[i];
+			if (last < min) {
+				min = last;
 				sid = i;
 			}
 		}
@@ -427,7 +430,7 @@ export class FakeDeluge {
 		}
 		const list: object[] = [];
 		while (st.list && list.length < lines && st.i < st.list.length) {
-			const c = st.list[st.i++];
+			const c = st.list[st.i++]!; // i < length
 			list.push({ name: c.name, size: c.isDir ? 0 : c.data.length, date: 22817, time: 0, attr: c.isDir ? 0x10 : 0x20 });
 			st.counter++;
 		}

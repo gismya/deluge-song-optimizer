@@ -7,7 +7,7 @@ import { estimateVoices, soundRecords } from "./lib/load.ts";
 import { checkSession } from "./lib/session.ts";
 import { SysexFs } from "./lib/sysexfs.ts";
 import type { Transport } from "./lib/sysexfs.ts";
-import { writePlan, writeToDevice, touchedFolders } from "./lib/writeback.ts";
+import { writePlan, writeToDevice, touchedFolders, WriteError } from "./lib/writeback.ts";
 import type {
 	AdviceItem,
 	AnalyzeProgress,
@@ -27,12 +27,11 @@ import type {
 	AnalysisFile,
 	ReplaceOptions,
 	TransferStats,
-	WriteFailure,
 	WritePlan,
 } from "./lib/types.ts";
 
-/** What tools/fake_midi.ts exports. */
-interface FakeMidi {
+/** What tools/fake_midi.ts exports (tools/fake_midi_check.ts checks it does). */
+export interface FakeMidi {
 	installFakeMidi(zipUrl: string): Promise<void>;
 }
 
@@ -50,9 +49,10 @@ if (fakeZip)
 const AUDIO_RAM = 0x0fde0000 - 0x0c042f18;
 
 // The page's elements by id: index.html has each of these, but the ones the report makes (renderReport), which may be
-// missing. The one place the page tells the type checker what an element is.
+// missing and so are `| null` (test/page.test.ts checks both against index.html). The one place the page tells the type
+// checker what an element is.
 interface PageElements {
-	"advice-intro": HTMLElement;
+	"advice-intro": HTMLElement | null;
 	advice: HTMLElement | null;
 	"another-song": HTMLButtonElement;
 	"apply-detail": HTMLElement;
@@ -119,7 +119,7 @@ interface PageElements {
 	"step-report": HTMLElement;
 	"try-example": HTMLButtonElement;
 	"usb-tip": HTMLElement;
-	verdict: HTMLElement;
+	verdict: HTMLElement | null;
 	"write-device": HTMLButtonElement;
 	"zip-new-only": HTMLElement;
 }
@@ -171,7 +171,12 @@ function appendAll(el: Element, children: Child[]): void {
 
 /** The connected Deluge: its file system, its port, and when it last sent MIDI clock. */
 let device: { fs: SysexFs; portName: string; lastClock: number } | null = null;
-let source: { kind: string; name: string } | null = null; // what's open, for the bar in step 1
+/** What's open, for the bar in step 1. */
+interface Source {
+	kind: "Opened" | "Connected to";
+	name: string;
+}
+let source: Source | null = null;
 
 // Sizes in plain decimal units (what a musician's file browser shows).
 const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 2 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -242,7 +247,7 @@ function showSource() {
 	$("change-source").textContent = device ? "Disconnect and open something else" : "Open something else";
 }
 
-async function loadPackage(make: () => Promise<Package>, src: { kind: string; name: string }): Promise<void> {
+async function loadPackage(make: () => Promise<Package>, src: Source): Promise<void> {
 	reset();
 	try {
 		pkg = await make();
@@ -260,7 +265,8 @@ async function loadPackage(make: () => Promise<Package>, src: { kind: string; na
 		const sel = $("song-select");
 		sel.replaceChildren(...pkg.songs.map((s) => h("option", { value: s }, songTitle(s))));
 		$("song-label").textContent = pkg.device ? "Song on the Deluge" : "Song";
-		if (pkg.songs.length === 1) return checkSong(pkg.songs[0]);
+		const [only, ...more] = pkg.songs;
+		if (only && !more.length) return checkSong(only);
 		$("song-pick").hidden = false;
 		status(`${plural(pkg.songs.length, "song")} ${pkg.device ? "on the card" : "found"}. Pick one to check.`);
 		sel.focus();
@@ -320,10 +326,11 @@ drop.addEventListener("drop", (ev) => {
 	if (!dt) return; // a drop event always has one
 	const items = [...dt.items].filter((i) => i.kind === "file");
 	const entries = items.map((i) => i.webkitGetAsEntry?.()).filter((e): e is FileSystemEntry => !!e);
-	const files = [...dt.files];
-	if (files.length === 1 && /\.zip$/i.test(files[0].name) && !entries[0]?.isDirectory) {
-		loadPackage(() => fromZipFile(files[0]), { kind: "Opened", name: files[0].name });
-	} else if (entries.length) {
+	const [file, ...moreFiles] = [...dt.files];
+	const [entry, ...moreEntries] = entries;
+	if (file && !moreFiles.length && /\.zip$/i.test(file.name) && !entry?.isDirectory) {
+		loadPackage(() => fromZipFile(file), { kind: "Opened", name: file.name });
+	} else if (entry) {
 		loadPackage(
 			async () => {
 				status("Reading the folder…");
@@ -331,7 +338,7 @@ drop.addEventListener("drop", (ev) => {
 				for (const e of entries) await walkEntry(e, out);
 				return packageFromFiles(out);
 			},
-			{ kind: "Opened", name: entries.length === 1 ? entries[0].name : `${entries.length} items` },
+			{ kind: "Opened", name: moreEntries.length ? `${entries.length} items` : entry.name },
 		);
 	}
 });
@@ -658,7 +665,9 @@ function renderAdvice(): void {
 	// one group per setting, heaviest first: what the ticked fixes take care of is solved and goes last
 	const groups = checked().summary().advice;
 	const open = (adviceOpen ??= new Set(groups.filter((g) => !g.solved).slice(0, 2).map((g) => g.rule)));
-	$("advice-intro").textContent = groups.some((g) => !g.solved)
+	const intro = $("advice-intro");
+	if (intro)
+		intro.textContent = groups.some((g) => !g.solved)
 		? "Change these in the song on the Deluge. Heaviest first: open one to see what to do."
 		: "Nothing left to change: the ticked fixes take care of it.";
 	// the ticked fix that takes care of it, by its title (rules.ts solvedBy, report.ts solvedByFix)
@@ -762,6 +771,8 @@ function measureOnDeluge(): HTMLElement {
 }
 
 function renderVerdict(): void {
+	const verdict = $("verdict");
+	if (!verdict) return;
 	const pkg = opened();
 	const session = checked();
 	const fixes = session.fixes;
@@ -814,7 +825,7 @@ function renderVerdict(): void {
 		goTo("step-apply");
 		if (!latest) (pkg.device ? $("write-device") : $("apply")).click();
 	};
-	$("verdict").replaceChildren(
+	verdict.replaceChildren(
 		h(
 			"div",
 			{ class: "verdict" },
@@ -1384,11 +1395,12 @@ $("write-device").addEventListener("click", async () => {
 	} catch (e) {
 		console.error(e);
 		let msg = `Something went wrong: ${messageOf(e)}`;
-		const failure: Partial<WriteFailure> = e instanceof Error ? e : {}; // writeToDevice's errors say what it finished
-		if (failure.written)
-			msg += failure.written.length ? ` Written before it stopped (whole, under their real names): ${failure.written.join(", ")}.` : " Nothing was written.";
-		if (failure.tempFile)
-			msg += failure.cleanedUp ? ` The unfinished ${base(failure.tempFile)} was deleted.` : ` Couldn't delete the unfinished ${failure.tempFile}: delete it on a computer.`;
+		if (e instanceof WriteError) {
+			// writeToDevice says what it finished
+			msg += e.written.length ? ` Written before it stopped (whole, under their real names): ${e.written.join(", ")}.` : " Nothing was written.";
+			if (e.tempFile)
+				msg += e.cleanedUp ? ` The unfinished ${base(e.tempFile)} was deleted.` : ` Couldn't delete the unfinished ${e.tempFile}: delete it on a computer.`;
+		}
 		$("apply-status").textContent = msg;
 		focusTo = $("write-device");
 	} finally {

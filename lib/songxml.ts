@@ -40,8 +40,8 @@ export function parseXml(t: string): { roots: XmlNode[] } {
 			// element text: the first run of text inside the element, trimmed
 			let a = i,
 				b = lt;
-			while (a < b && WS.test(t[a])) a++;
-			while (b > a && WS.test(t[b - 1])) b--;
+			while (a < b && WS.test(t.charAt(a))) a++;
+			while (b > a && WS.test(t.charAt(b - 1))) b--;
 			if (b > a) top.text = { value: t.slice(a, b), start: a, end: b };
 		}
 		if (t.startsWith("<?", lt)) {
@@ -72,7 +72,7 @@ export function parseXml(t: string): { roots: XmlNode[] } {
 		}
 		// opening tag
 		let j = lt + 1;
-		while (j < n && !WS.test(t[j]) && t[j] !== ">" && t[j] !== "/") j++;
+		while (j < n && !WS.test(t.charAt(j)) && t[j] !== ">" && t[j] !== "/") j++;
 		const node: XmlNode = {
 			name: t.slice(lt + 1, j),
 			start: lt,
@@ -86,7 +86,7 @@ export function parseXml(t: string): { roots: XmlNode[] } {
 		};
 		let closed = false;
 		while (j < n) {
-			while (j < n && WS.test(t[j])) j++;
+			while (j < n && WS.test(t.charAt(j))) j++;
 			if (t[j] === ">") {
 				j++;
 				break;
@@ -97,15 +97,15 @@ export function parseXml(t: string): { roots: XmlNode[] } {
 				break;
 			}
 			const a0 = j;
-			while (j < n && !WS.test(t[j]) && t[j] !== "=" && t[j] !== ">" && t[j] !== "/") j++;
+			while (j < n && !WS.test(t.charAt(j)) && t[j] !== "=" && t[j] !== ">" && t[j] !== "/") j++;
 			const name = t.slice(a0, j);
-			while (j < n && WS.test(t[j])) j++;
+			while (j < n && WS.test(t.charAt(j))) j++;
 			if (t[j] !== "=") {
 				if (j === a0) j++; // a stray character: step over it
 				continue;
 			}
 			j++;
-			while (j < n && WS.test(t[j])) j++;
+			while (j < n && WS.test(t.charAt(j))) j++;
 			const q = t[j];
 			if (q === '"' || q === "'") {
 				const e = t.indexOf(q, j + 1);
@@ -114,7 +114,7 @@ export function parseXml(t: string): { roots: XmlNode[] } {
 				j = end + 1;
 			} else {
 				const v0 = j;
-				while (j < n && !WS.test(t[j]) && t[j] !== ">") j++;
+				while (j < n && !WS.test(t.charAt(j)) && t[j] !== ">") j++;
 				node.attrs.set(name, { value: t.slice(v0, j), start: v0, end: j });
 			}
 		}
@@ -166,11 +166,11 @@ const int32 = (hex: string): number => parseInt(hex, 16) | 0;
  * - a plain decimal (old files, and a few settings).
  * So a value is automated when there's more than one; a ":" alone doesn't say so.
  */
-export function paramValues(s: string | null | undefined): number[] | null {
+export function paramValues(s: string | null | undefined): [number, ...number[]] | null {
 	if (s == null) return null;
 	const v = String(s).trim();
 	if (/^0x[0-9a-f]{9,}$/i.test(v)) {
-		const out = [int32(v.slice(2, 10))];
+		const out: [number, ...number[]] = [int32(v.slice(2, 10))];
 		for (let i = 10; i + 16 <= v.length; i += 16) out.push(int32(v.slice(i, i + 8)));
 		return out;
 	}
@@ -190,7 +190,7 @@ export function paramValues(s: string | null | undefined): number[] | null {
 		if (!/^[0-9a-f]{8}|^w[0-9a-f]{16}/i.test(v.slice(2))) return null;
 		const clip = read();
 		const clamp = (n: number) => Math.min(INT32_MAX, Math.max(INT32_MIN, n));
-		const out = [clamp(clip)];
+		const out: [number, ...number[]] = [clamp(clip)];
 		while (i + 16 <= v.length) {
 			i += 8; // the node's position
 			out.push(clamp(clip + read()));
@@ -437,7 +437,7 @@ function soundInfo(s: XmlNode, index: number, clips: SoundClip[] = []): Sound {
 	for (const root of paramRoots)
 		for (const n of walkOwn(root))
 			for (const k of ["decay", "sustain", "release"] as const) {
-				const old = "env1" + k[0].toUpperCase() + k.slice(1);
+				const old = "env1" + k.charAt(0).toUpperCase() + k.slice(1);
 				const vs = n.name === "envelope1" ? paramValues(field(n, k)?.value) : paramValues(n.attrs.get(old)?.value);
 				if (vs) env[k] = Math.max(env[k] ?? vs[0], ...vs); // automated: its longest setting
 			}
@@ -526,7 +526,7 @@ export function scanSong(text: string): SongScan {
 	const sounds: Sound[] = [];
 	const soundByNode = new Map<XmlNode, Sound>();
 	const audioClips: AudioClipInfo[] = [];
-	if (!song) return { firmwareVersion, refs, sounds, audioClips };
+	if (!song) return { firmwareVersion, samplesPerTick, refs, sounds, audioClips, reverbSenders: [], analogDelays: [] };
 
 	let si = 0;
 	const fromClips = clipsBySound(song);

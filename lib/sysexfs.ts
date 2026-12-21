@@ -27,7 +27,7 @@ export interface SessionInfo {
 	midMax: number;
 }
 
-/** A folder line as the firmware lists it (smsysex.cpp). */
+/** A folder line as the firmware lists it (smsysex.cpp); a DirEntry (types.ts) adds isDir. */
 export interface DirLine {
 	name: string;
 	size: number;
@@ -95,7 +95,7 @@ export interface RequestOptions<O extends Op> {
 
 /** A request waiting for its reply (null: its id is reserved, the request not sent yet). */
 interface Pending {
-	op: string;
+	op: Op;
 	match(body: unknown, data: Uint8Array | null): boolean;
 	resolve(reply: { body: unknown; data: Uint8Array | null } | null): void;
 	reject(e: Error): void;
@@ -138,10 +138,12 @@ export const FRESULT = [
 	"NOT_ENOUGH_CORE",
 	"TOO_MANY_OPEN_FILES",
 	"INVALID_PARAMETER",
-];
-export const FR: Record<string, number> = Object.fromEntries(FRESULT.map((n, i) => [n, i]));
+] as const;
+/** FatFS result names to their codes: FR.NO_FILE is 4. A name that isn't one is a type error. */
+type ResultCodes<T extends readonly string[]> = { readonly [I in keyof T as I extends `${number}` ? T[I] : never]: I extends `${infer N extends number}` ? N : never };
+export const FR = Object.fromEntries(FRESULT.map((n, i) => [n, i])) as ResultCodes<typeof FRESULT>;
 
-const FR_TEXT: Record<number, string> = {
+const FR_TEXT: Partial<Record<number, string>> = {
 	[FR.NO_FILE]: "no such file",
 	[FR.NO_PATH]: "no such folder",
 	[FR.INVALID_NAME]: "invalid name",
@@ -165,7 +167,8 @@ export class SysexFsError extends Error {
 	path: string | null;
 	code: number | null;
 	constructor(op: string, path: string | null, { code = null, message = null }: { code?: number | null; message?: string | null } = {}) {
-		const what = message ?? (code != null ? `${FR_TEXT[code] ?? `error ${FRESULT[code] ?? code}`} (FR_${FRESULT[code] ?? code})` : "failed");
+		const name: string | number = FRESULT[code ?? -1] ?? code ?? "?";
+		const what = message ?? (code != null ? `${FR_TEXT[code] ?? `error ${name}`} (FR_${name})` : "failed");
 		super(`${op}${path ? ` ${path}` : ""}: ${what}`);
 		this.name = "SysexFsError";
 		this.op = op;
@@ -191,7 +194,7 @@ export function pack7(src: Uint8Array): Uint8Array {
 		const n = Math.min(7, src.length - g * 7);
 		let hi = 0;
 		for (let j = 0; j < n; j++) {
-			const b = src[g * 7 + j];
+			const b = src[g * 7 + j]!;
 			out[o + 1 + j] = b & 0x7f;
 			if (b & 0x80) hi |= 1 << j;
 		}
@@ -205,9 +208,9 @@ export function unpack7(src: Uint8Array): Uint8Array {
 	const groups = Math.ceil(src.length / 8);
 	const out = new Uint8Array(Math.max(0, src.length - groups));
 	for (let g = 0, o = 0; g < groups; g++) {
-		const hi = src[g * 8];
+		const hi = src[g * 8]!;
 		const n = Math.min(7, src.length - g * 8 - 1);
-		for (let j = 0; j < n; j++) out[o++] = src[g * 8 + 1 + j] | (hi & (1 << j) ? 0x80 : 0);
+		for (let j = 0; j < n; j++) out[o++] = src[g * 8 + 1 + j]! | (hi & (1 << j) ? 0x80 : 0);
 	}
 	return out;
 }
@@ -228,9 +231,12 @@ const ascii7 = (text: string, op: string): Uint8Array => {
 	return out;
 };
 
+/** A request's JSON: one op and its arguments, {open: {...}}. */
+export type RequestJson = { [O in keyof Requests]: { [K in O]: Requests[O] } }[keyof Requests];
+
 /** One request message. json: {open: {...}}, data: optional Uint8Array (a write's block). */
-export function encodeRequest(msgId: number, json: Record<string, unknown>, data: Uint8Array | null = null): Uint8Array {
-	const op = Object.keys(json)[0];
+export function encodeRequest(msgId: number, json: RequestJson, data: Uint8Array | null = null): Uint8Array {
+	const op = Object.keys(json)[0] ?? "?";
 	const text = ascii7(JSON.stringify(json), op);
 	const packed = data ? pack7(data) : null;
 	const out = new Uint8Array(HEADER.length + 2 + text.length + (packed ? 1 + packed.length : 0) + 1);
@@ -257,7 +263,7 @@ export function decodeMessage(msg: Uint8Array): DecodedMessage | null {
 	let end = 7;
 	while (end < msg.length - 1 && msg[end] !== 0) end++;
 	let text = "";
-	for (let i = 7; i < end; i++) text += String.fromCharCode(msg[i]);
+	for (let i = 7; i < end; i++) text += String.fromCharCode(msg[i]!);
 	let json: unknown;
 	try {
 		json = JSON.parse(text);
@@ -265,7 +271,7 @@ export function decodeMessage(msg: Uint8Array): DecodedMessage | null {
 		return null;
 	}
 	const data = end < msg.length - 1 ? unpack7(msg.subarray(end + 1, msg.length - 1)) : null;
-	return { cmd, msgId: msg[6], json, data };
+	return { cmd, msgId: msg[6]!, json, data };
 }
 
 /** Turns a raw MIDI byte stream (a socket, a serial port) into whole SysEx messages. Real-time bytes are skipped. */
@@ -366,7 +372,7 @@ export class SysexFs implements CardFs {
 	}
 
 	close() {
-		this.unsubscribe?.();
+		this.unsubscribe();
 		for (const p of this.pending.values()) p?.reject(new SysexFsError("close", null, { message: "connection closed" }));
 		this.pending.clear();
 	}
@@ -383,9 +389,10 @@ export class SysexFs implements CardFs {
 		if (m.cmd !== CMD_JSON_REPLY) return;
 		const p = this.pending.get(m.msgId);
 		if (!p) return; // late reply to a request we gave up on
-		const key = Object.keys(json)[0];
+		const [key] = Object.keys(json);
+		if (key !== `^${p.op}`) return; // a stale reply that shares the id
 		const body = json[key];
-		if (key !== `^${p.op}` || !p.match(body, m.data)) return; // a stale reply that shares the id
+		if (!p.match(body, m.data)) return;
 		this.pending.delete(m.msgId);
 		p.resolve({ body, data: m.data });
 	}
@@ -414,8 +421,9 @@ export class SysexFs implements CardFs {
 	async #freeId(): Promise<number> {
 		for (;;) {
 			const t = now();
-			for (let i = 0; i < this.ids.length; i++) {
-				const id = this.ids[(this.nextId + i) % this.ids.length];
+			// the ids from nextId on, round to the start
+			const order = [...this.ids.slice(this.nextId), ...this.ids.slice(0, this.nextId)];
+			for (const [i, id] of order.entries()) {
 				if (this.pending.has(id) || (this.quarantine.get(id) ?? 0) > t) continue;
 				this.nextId = (this.nextId + i + 1) % this.ids.length;
 				// Reserve it now: the caller resumes a microtask later, and another request may look for an id first
@@ -441,7 +449,8 @@ export class SysexFs implements CardFs {
 		if (!this.connected) await this.connect();
 		// A reply's body is the Deluge's JSON: taken to have the shape smsysex.cpp writes for this op.
 		const asReply = (body: unknown) => body as Replies[O];
-		const msgArgs = { [op]: args };
+		// {[op]: args} is this op's request JSON; a computed key widens to a string, so say which
+		const msgArgs = { [op]: args } as Record<O, Requests[O]> as RequestJson;
 		for (let tries = 1; ; tries++) {
 			const id = await this.#freeId();
 			const msg = encodeRequest(id, msgArgs, data);

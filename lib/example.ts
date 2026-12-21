@@ -191,7 +191,7 @@ export function exampleFiles(): { name: string; data: Uint8Array<ArrayBuffer> }[
 		{ name: "SAMPLES/DEMO/Pad R&B.aif", data: makeAiff({ frames: sine(48000, 330, 48000, 4000000, 2), bits: 24, rate: 48000 }) },
 		{
 			name: "SAMPLES/DEMO/Hat float.wav",
-			data: makeWav({ frames: sine(8000, 7000, 44100, 1).map((f, i) => [f[0] * 0.3 * Math.exp(-i / 1500)]), bits: 32, tag: 3, float: true }),
+			data: makeWav({ frames: sine(8000, 7000, 44100, 1).map((f, i) => [f[0]! * 0.3 * Math.exp(-i / 1500)]), bits: 32, tag: 3, float: true }),
 		},
 		{ name: "SONGS/DEMO/DEMO_Perc_Clap.wav", data: makeWav({ frames: noise(22, 96000), rate: 96000 }) },
 		{ name: "SAMPLES/DEMO/Kick left.wav", data: makeWav({ frames: kick, bits: 24 }) },

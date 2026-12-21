@@ -8,13 +8,12 @@ import { packageFromDevice, packageFromFiles } from "../lib/package.ts";
 import { analyze, otherSongUsers, HEAD_BYTES } from "../lib/analyze.ts";
 import { runRules } from "../lib/rules.ts";
 import type { Analysis } from "../lib/types.ts";
-import { writePlan, writeToDevice } from "../lib/writeback.ts";
+import { writePlan, writeToDevice, WriteError } from "../lib/writeback.ts";
 import { scanSong } from "../lib/songxml.ts";
 import { buildTestPackage } from "../tools/make_test_package.ts";
 import { FakeDeluge } from "./fake_deluge.ts";
 import { latin1, must, makeWav, chunk, smplBody, stereoNoise } from "./helpers.ts";
 import { checkSession } from "../lib/session.ts";
-import type { WriteFailure } from "../lib/types.ts";
 
 const SONG = "SONGS/KITSONG.XML";
 const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -44,7 +43,7 @@ test("device package: lists SONGS/ with subfolders, reads headers first, then on
 	assert.ok(phases.indexOf("audio") > phases.lastIndexOf("header"), "headers first, then the audio");
 	const sampleBytes = [...a.files.values()].reduce((n, f) => n + f.size, 0);
 	const stereoBytes = [...a.files.values()].filter((f) => f.info.channels === 2).reduce((n, f) => n + f.size, 0);
-	const songBytes = files[SONG].length;
+	const songBytes = must(files[SONG]).length;
 	assert.ok(pkg.stats.bytes <= songBytes + a.files.size * HEAD_BYTES + stereoBytes, `${pkg.stats.bytes} bytes read`);
 	assert.ok(pkg.stats.bytes < sampleBytes, "less than reading every sample");
 	const long = must(a.files.get("SAMPLES/MONOTEST/LONG.WAV"));
@@ -91,7 +90,7 @@ test("end to end on the fake card: analyze -> optimize -> write back; the card g
 	const progress: number[] = [];
 	const { written } = await writeToDevice(fs, plan, { onProgress: (p) => progress.push(p.done) });
 	assert.equal(progress.at(-1), plan.files.reduce((n, f) => n + f.data.length, 0));
-	assert.ok(pkg.stats.bytes - readBefore < files["SAMPLES/MONOTEST/LONG.WAV"].length, "LONG.WAV was never read whole");
+	assert.ok(pkg.stats.bytes - readBefore < must(files["SAMPLES/MONOTEST/LONG.WAV"]).length, "LONG.WAV was never read whole");
 
 	const after = dev.snapshot();
 	const added = Object.keys(after).filter((p) => !(p in before)).sort();
@@ -104,7 +103,7 @@ test("end to end on the fake card: analyze -> optimize -> write back; the card g
 	for (const f of plan.files) assert.deepEqual(after[f.path], f.data);
 
 	// every reference in the new song resolves on the card
-	const song = scanSong(latin1(after["SONGS/KITSONG OPT2.XML"]));
+	const song = scanSong(latin1(must(after["SONGS/KITSONG OPT2.XML"])));
 	for (const r of song.refs.filter((x) => x.active && x.path)) assert.ok(r.path in after, `${r.path} is on the card`);
 
 	// each file went to a temp name first, then was renamed
@@ -141,8 +140,10 @@ test("write-back: an error mid-file deletes the temp file and stops; files done 
 	};
 	let writes = 0;
 	dev.fault = ({ op, args }) => (op === "write" && /TWO/.test(dev.slots.find((s) => s.fileID === args.fid)?.node?.name ?? "") && ++writes >= 3 ? "dropRequest" : null);
-	await assert.rejects(writeToDevice(fs, plan), (e: WriteFailure) => {
+	await assert.rejects(writeToDevice(fs, plan), (e) => {
+		assert.ok(e instanceof WriteError);
 		assert.match(e.message, /no reply/);
+		assert.equal(e.tempFile, "SAMPLES/X/TWO_OPT_00000002.WAV.TMP");
 		assert.deepEqual(e.written, ["SAMPLES/X/ONE_OPT_00000001.WAV"]);
 		assert.equal(e.cleanedUp, true);
 		return true;
@@ -150,7 +151,7 @@ test("write-back: an error mid-file deletes the temp file and stops; files done 
 	dev.fault = () => null;
 	const after = dev.snapshot();
 	assert.deepEqual(Object.keys(after).sort(), ["SAMPLES/X/ONE_OPT_00000001.WAV", "SONGS/A.XML"]);
-	assert.deepEqual(after["SAMPLES/X/ONE_OPT_00000001.WAV"], plan.files[0].data);
+	assert.deepEqual(after["SAMPLES/X/ONE_OPT_00000001.WAV"], must(plan.files[0]).data);
 	fs.close();
 });
 
@@ -162,7 +163,7 @@ test("write-back never overwrites: a planned name on the card is refused before 
 	// and if it appears after planning, the write stops without touching it
 	const plan = { files: [{ path: "SONGS/B OPT.XML", data: ascii("new") }] };
 	dev.put("SONGS/B OPT.XML", ascii("theirs"));
-	await assert.rejects(writeToDevice(fs, plan), /appeared on the card/);
+	await assert.rejects(writeToDevice(fs, plan), (e) => e instanceof WriteError && /appeared on the card/.test(e.message) && e.written.length === 0 && e.tempFile === null);
 	assert.equal(latin1(must(dev.get("SONGS/B OPT.XML"))), "theirs");
 	// a temp name that's taken gets the next one
 	dev.put("SONGS/C OPT.XML.TMP", ascii("x"));
@@ -196,7 +197,7 @@ test("experimental: replace the original song and samples (WAVs keep their names
 	for (const f of plan.files) assert.deepEqual(after[f.path], f.data, `${f.path} replaced`);
 	for (const p of Object.keys(before)) if (!written.includes(p)) assert.deepEqual(after[p], before[p], `${p} unchanged`);
 	// the replaced song points at the replaced samples under their own names
-	const scan = scanSong(latin1(after[SONG]));
+	const scan = scanSong(latin1(must(after[SONG])));
 	for (const r of scan.refs.filter((x) => x.active && x.path)) assert.ok(r.path in after, `${r.path} on the card`);
 	fs.close();
 });

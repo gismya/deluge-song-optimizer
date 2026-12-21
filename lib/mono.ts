@@ -17,8 +17,8 @@ export function classifyStereo(l: Float32Array, r: Float32Array): StereoClass {
 		sig2 = 0,
 		identical = true;
 	for (let i = 0; i < l.length; i++) {
-		const a = l[i],
-			b = r[i];
+		const a = l[i]!,
+			b = r[i]!;
 		sumL += Math.abs(a);
 		sumR += Math.abs(b);
 		const d = a - b;
@@ -40,6 +40,6 @@ export function downmix(l: Float32Array, r: Float32Array, mode: MonoMode | undef
 	if (mode === "LEFT") return Float32Array.from(l);
 	if (mode === "RIGHT") return Float32Array.from(r);
 	const out = new Float32Array(l.length);
-	for (let i = 0; i < l.length; i++) out[i] = (l[i] + r[i]) / 2;
+	for (let i = 0; i < l.length; i++) out[i] = (l[i]! + r[i]!) / 2;
 	return out;
 }

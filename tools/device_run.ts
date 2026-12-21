@@ -94,7 +94,7 @@ function traced(t: LinkTransport, file: string): LinkTransport {
 	const t0 = Date.now();
 	const text = (m: Uint8Array | ArrayLike<number>) => {
 		let s = "";
-		for (let i = 5; i < m.length && m[i] !== 0 && m[i] !== 0xf7 && s.length < 160; i++) s += i < 7 ? `${m[i]} ` : String.fromCharCode(m[i]);
+		for (let i = 5; i < m.length && m[i] !== 0 && m[i] !== 0xf7 && s.length < 160; i++) s += i < 7 ? `${m[i]} ` : String.fromCharCode(m[i]!);
 		return `${s.replace(/\s+/g, " ")} [${m.length} B]`;
 	};
 	const line = (dir: string, m: Uint8Array | ArrayLike<number>) => appendFileSync(file, `${((Date.now() - t0) / 1000).toFixed(3)} ${dir} ${text(m)}\n`);
@@ -214,6 +214,7 @@ async function main() {
 		// a raw read speed: the biggest sample, whole
 		if (flag("--measure-read")) {
 			const big = [...a.files.values()].sort((x, y) => y.size - x.size)[0];
+			if (!big) throw new Error(`${song} uses no samples to measure a read with`);
 			t = Date.now();
 			const data = await fs.readFile(big.path);
 			summary.readSpeed = { path: big.path, bytes: data.length, seconds: secs(t), bytesPerS: Math.round(data.length / secs(t)) };

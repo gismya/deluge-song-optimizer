@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseAudio, decodeAudio, encodeWav, loadProblems, chunkOrder } from "../lib/audio.ts";
-import { makeWav, makeAiff, chunk, smplBody, stereoNoise, Rng } from "./helpers.ts";
+import { makeWav, makeAiff, chunk, smplBody, stereoNoise, Rng, first, must } from "./helpers.ts";
 
 const ints = (ch: ArrayLike<number>, scale: number): number[] => Array.from(ch, (v) => Math.round(v * scale));
 
@@ -17,7 +17,7 @@ test("parses 16-bit stereo PCM and decodes it exactly", () => {
 	assert.equal(info.frames, 1001);
 	assert.equal(info.float, false);
 	assert.deepEqual(loadProblems(info), []);
-	const [l, r] = decodeAudio(bytes, info);
+	const [l, r] = first(decodeAudio(bytes, info), 2);
 	assert.deepEqual(
 		ints(l, 32768),
 		frames.map((f) => f[0]),
@@ -42,7 +42,7 @@ test("decodes 24-bit and 32-bit integer PCM", () => {
 		const info = parseAudio(bytes);
 		assert.equal(info.bits, bits);
 		assert.equal(info.rate, 48000);
-		const [l, r] = decodeAudio(bytes, info);
+		const [l, r] = first(decodeAudio(bytes, info), 2);
 		assert.deepEqual(
 			ints(l, lim),
 			frames.map((f) => f[0]),
@@ -65,7 +65,7 @@ test("decodes 32-bit float and flags it as costing a load pass", () => {
 	assert.equal(info.formatTag, 3);
 	assert.equal(info.float, true);
 	assert.deepEqual(loadProblems(info), [], "the firmware loads 32-bit float");
-	const [l, r] = decodeAudio(bytes, info);
+	const [l, r] = first(decodeAudio(bytes, info), 2);
 	assert.deepEqual(Array.from(l), [0.5, 1.5, 0]);
 	assert.deepEqual(Array.from(r), [-0.25, -2, 0.125]);
 });
@@ -73,7 +73,7 @@ test("decodes 32-bit float and flags it as costing a load pass", () => {
 test("8-bit PCM is unsigned", () => {
 	const bytes = makeWav({ frames: [[0], [128], [255]], bits: 8 });
 	const info = parseAudio(bytes);
-	const [m] = decodeAudio(bytes, info);
+	const [m] = first(decodeAudio(bytes, info), 1);
 	assert.deepEqual(Array.from(m), [-1, 0, 127 / 128]);
 });
 
@@ -89,14 +89,14 @@ test("WAVE_FORMAT_EXTENSIBLE parses, decodes by its sub-format, and is flagged a
 		["extensible"],
 	);
 	assert.deepEqual(
-		ints(decodeAudio(pcm, info)[0], 8388608),
+		ints(must(decodeAudio(pcm, info)[0]), 8388608),
 		frames.map((f) => f[0]),
 	);
 
 	const flt = makeWav({ frames: [[0.5], [-0.5]], bits: 32, tag: 0xfffe, subFormat: 3, float: true });
 	const finfo = parseAudio(flt);
 	assert.equal(finfo.float, true);
-	assert.deepEqual(Array.from(decodeAudio(flt, finfo)[0]), [0.5, -0.5]);
+	assert.deepEqual(Array.from(must(decodeAudio(flt, finfo)[0])), [0.5, -0.5]);
 });
 
 test("loadProblems follows the firmware's load rules", () => {
@@ -144,7 +144,7 @@ test("parses 16- and 24-bit AIFF", () => {
 		assert.equal(info.frames, 77);
 		assert.deepEqual(loadProblems(info), []);
 		assert.deepEqual(
-			ints(decodeAudio(bytes, info)[1], 2 ** (bits - 1)),
+			ints(must(decodeAudio(bytes, info)[1]), 2 ** (bits - 1)),
 			frames.map((f) => f[1]),
 		);
 	}
@@ -168,40 +168,41 @@ test("encodeWav writes plain PCM the firmware loads, with smpl/inst before data 
 	assert.ok(info.smpl);
 	assert.equal(info.smpl.unityNote, 61);
 	assert.deepEqual(info.smpl.loops, [{ start: 1, end: 4 }]);
-	assert.deepEqual(ints(decodeAudio(bytes, info)[0], 32768), [0, 16384, -16384, -32768, 32767]);
+	assert.deepEqual(ints(must(decodeAudio(bytes, info)[0]), 32768), [0, 16384, -16384, -32768, 32767]);
 	const riffSize = new DataView(bytes.buffer).getUint32(4, true);
 	assert.equal(riffSize, bytes.length - 8);
 });
 
 test("encodeWav writes 24-bit stereo exactly and pads an odd data chunk", () => {
 	const frames = stereoNoise(6, 3, -8388608, 8388607);
-	const ch = [0, 1].map((c) => Float32Array.from(frames, (f) => f[c] / 8388608));
-	const bytes = encodeWav({ channels: [ch[0].subarray(0, 1)], rate: 44100, bits: 24 });
+	const left = Float32Array.from(frames, (f) => f[0] / 8388608);
+	const ch = [left, Float32Array.from(frames, (f) => f[1] / 8388608)];
+	const bytes = encodeWav({ channels: [left.subarray(0, 1)], rate: 44100, bits: 24 });
 	assert.equal(bytes.length % 2, 0, "odd data chunk padded");
 	assert.equal(parseAudio(bytes).frames, 1);
 	const st = encodeWav({ channels: ch, rate: 96000, bits: 24 });
 	const info = parseAudio(st);
 	assert.equal(info.rate, 96000);
 	assert.deepEqual(
-		ints(decodeAudio(st, info)[1], 8388608),
+		ints(must(decodeAudio(st, info)[1]), 8388608),
 		frames.map((f) => f[1]),
 	);
 });
 
 test("encodeWav clips out-of-range floats instead of wrapping", () => {
 	const bytes = encodeWav({ channels: [Float32Array.from([1.5, -3])], rate: 44100, bits: 16 });
-	assert.deepEqual(ints(decodeAudio(bytes, parseAudio(bytes))[0], 32768), [32767, -32768]);
+	assert.deepEqual(ints(must(decodeAudio(bytes, parseAudio(bytes))[0]), 32768), [32767, -32768]);
 });
 
 test("encodeWav dithers (TPDF) only when asked, staying within 1 LSB of the rounded value", () => {
 	const x = Float32Array.from({ length: 4000 }, (_, i) => Math.sin(i / 10) * 0.3 + 1e-6);
 	const plain = encodeWav({ channels: [x], rate: 44100, bits: 16 });
 	const dith = encodeWav({ channels: [x], rate: 44100, bits: 16, dither: true, seed: 1 });
-	const a = ints(decodeAudio(plain, parseAudio(plain))[0], 32768);
-	const b = ints(decodeAudio(dith, parseAudio(dith))[0], 32768);
+	const a = ints(must(decodeAudio(plain, parseAudio(plain))[0]), 32768);
+	const b = ints(must(decodeAudio(dith, parseAudio(dith))[0]), 32768);
 	assert.ok(a.some((v, i) => v !== b[i]), "dither changes some samples");
 	assert.ok(
-		a.every((v, i) => Math.abs(v - b[i]) <= 1),
+		a.every((v, i) => Math.abs(v - b[i]!) <= 1),
 		"by at most 1 LSB",
 	);
 });
