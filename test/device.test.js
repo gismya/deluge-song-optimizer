@@ -11,7 +11,7 @@ import { buildOptimized } from "../lib/planner.ts";
 import { writePlan, writeToDevice } from "../lib/writeback.ts";
 import { scanSong } from "../lib/songxml.ts";
 import { buildTestPackage } from "../tools/make_test_package.js";
-import { FakeDeluge } from "./fake_deluge.js";
+import { FakeDeluge } from "./fake_deluge.ts";
 import { latin1 } from "./helpers.js";
 
 const SONG = "SONGS/KITSONG.XML";

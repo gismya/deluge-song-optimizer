@@ -2,13 +2,15 @@
 // src/deluge/storage/smsysex.cpp, written from that file (line numbers below), independently of lib/sysexfs.js.
 // Byte-level: it takes request messages and sends reply messages, so the client's framing and packing are tested too.
 
+import type { Transport } from "../lib/sysexfs.ts";
+
 const FR = { OK: 0, NO_FILE: 4, NO_PATH: 5, INVALID_NAME: 6, DENIED: 7, EXIST: 8, INVALID_OBJECT: 9, NOT_ENABLED: 12 };
 const MAX_OPEN_FILES = 4; // smsysex.cpp:35
 const BLOCK = 1024; // blockBufferMax, smsysex.cpp:31
 const RX_BUFFER = 1024; // incomingSysexBuffer, io/midi/midi_device.h:161
 const MAX_DIR_LINES = 25;
 
-function unpack(src, dstMax) {
+function unpack(src: Uint8Array, dstMax: number): Uint8Array {
 	// util/pack.c unpack_7bit_to_8bit: returns 0 bytes if the result wouldn't fit dstMax
 	let packets = Math.ceil(src.length / 8);
 	let missing = 8 * packets - src.length;
@@ -26,8 +28,8 @@ function unpack(src, dstMax) {
 	return out;
 }
 
-function pack(src) {
-	const out = [];
+function pack(src: Uint8Array): number[] {
+	const out: number[] = [];
 	for (let i = 0; i < src.length; i += 7) {
 		let hi = 0;
 		const n = Math.min(7, src.length - i);
@@ -38,23 +40,82 @@ function pack(src) {
 	return out;
 }
 
-const ascii = (s) => Array.from(s, (c) => c.charCodeAt(0));
+const ascii = (s: string): number[] => Array.from(s, (c) => c.charCodeAt(0));
 
+// A file or folder on the fake card. A folder's children: lower-case name -> Node, in creation order (FAT directory
+// order); a file's stay empty. A file's data; a folder's stays empty.
 class Node {
-	constructor(name, isDir) {
+	name: string;
+	isDir: boolean;
+	children = new Map<string, Node>();
+	data = new Uint8Array(0);
+	constructor(name: string, isDir: boolean) {
 		this.name = name;
 		this.isDir = isDir;
-		this.children = isDir ? new Map() : null; // lower-case name -> Node, in creation order (FAT directory order)
-		this.data = isDir ? null : new Uint8Array(0);
 	}
 }
 
+/** A request's JSON arguments, any op's, as the fake reads them. */
+export interface FakeArgs {
+	path?: string;
+	write?: number;
+	fid?: number;
+	addr?: number;
+	size?: number;
+	offset?: number;
+	lines?: number;
+	from?: string;
+	to?: string;
+	tag?: string;
+}
+
+/** One of the firmware's open-file slots (smsysex.cpp:35). */
+export interface Slot {
+	fileID: number;
+	lru: number;
+	open: boolean;
+	write: number;
+	pos: number;
+	node: Node | null;
+	buf: Uint8Array;
+	size: number;
+	modified: boolean;
+}
+
+export type Fault = "dropRequest" | "dropReply" | null | undefined;
+
+type Handler = (msgId: number, args: FakeArgs, payload: Uint8Array) => void;
+
 export class FakeDeluge {
+	root: Node;
+	slots: Slot[];
+	fidCounter: number;
+	lruCounter: number;
+	sessions: number[];
+	sessionCounter: number;
+	dirState: { name: string; counter: number; list: Node[] | null; i: number };
+	listeners: Set<(msg: Uint8Array) => void>;
+	/** Decides per request whether to drop it or its reply. */
+	fault: (request: { op: string; args: FakeArgs; n: number }) => Fault;
+	pendingFault: Fault;
+	n: number;
+	log: { op: string; args: FakeArgs; err: number }[];
+	receivedTooLong: number;
 	/** files: {"SONGS/X.XML": Uint8Array, ...}; folders are made as needed. */
-	constructor(files = {}) {
+	constructor(files: Record<string, ArrayLike<number>> = {}) {
 		this.root = new Node("", true);
 		for (const [p, d] of Object.entries(files)) this.put(p, d);
-		this.slots = Array.from({ length: MAX_OPEN_FILES }, () => ({ fileID: 0, lru: 0, open: false, write: 0, pos: 0 }));
+		this.slots = Array.from({ length: MAX_OPEN_FILES }, () => ({
+			fileID: 0,
+			lru: 0,
+			open: false,
+			write: 0,
+			pos: 0,
+			node: null,
+			buf: new Uint8Array(0),
+			size: 0,
+			modified: false,
+		}));
 		this.fidCounter = 1;
 		this.lruCounter = 1;
 		this.sessions = new Array(16).fill(0);
@@ -65,10 +126,11 @@ export class FakeDeluge {
 		this.n = 0;
 		this.log = []; // [{op, args, err}]
 		this.receivedTooLong = 0;
+		this.pendingFault = null;
 	}
 
 	// ---- the card ----
-	#walk(path, { create = false } = {}) {
+	#walk(path: string, { create = false } = {}): Node | null {
 		const segs = path.split("/").filter(Boolean);
 		let node = this.root;
 		for (const s of segs) {
@@ -83,26 +145,27 @@ export class FakeDeluge {
 		}
 		return node;
 	}
-	#split(path) {
+	#split(path: string): [string, string] {
 		const p = path.replace(/^\/+/, "");
 		const i = p.lastIndexOf("/");
 		return [i < 0 ? "" : p.slice(0, i), p.slice(i + 1)];
 	}
-	put(path, data) {
+	put(path: string, data: ArrayLike<number>): void {
 		const [dir, name] = this.#split(path);
 		const parent = this.#walk(dir, { create: true });
+		if (!parent) throw new Error(`fake-deluge: a folder on the way to ${path} is a file`);
 		const node = new Node(name, false);
 		node.data = Uint8Array.from(data);
 		parent.children.set(name.toLowerCase(), node);
 	}
-	get(path) {
+	get(path: string): Uint8Array | null {
 		const n = this.#walk(path);
 		return n && !n.isDir ? n.data : null;
 	}
 	/** {path: bytes} of every file, with the card's own case. */
-	snapshot() {
-		const out = {};
-		const go = (node, prefix) => {
+	snapshot(): Record<string, Uint8Array> {
+		const out: Record<string, Uint8Array> = {};
+		const go = (node: Node, prefix: string) => {
 			for (const c of node.children.values()) {
 				const p = prefix ? `${prefix}/${c.name}` : c.name;
 				if (c.isDir) go(c, p);
@@ -114,17 +177,17 @@ export class FakeDeluge {
 	}
 
 	// ---- the transport (what the client is given) ----
-	transport() {
+	transport(): Transport {
 		return {
-			send: (bytes) => this.receive(Uint8Array.from(bytes)),
-			onMessage: (cb) => {
+			send: (bytes: Uint8Array) => this.receive(Uint8Array.from(bytes)),
+			onMessage: (cb: (msg: Uint8Array) => void) => {
 				this.listeners.add(cb);
 				return () => this.listeners.delete(cb);
 			},
 		};
 	}
 
-	#reply(msgId, obj, data = null, cmd = 0x05) {
+	#reply(msgId: number, obj: object, data: Uint8Array | null = null, cmd = 0x05): void {
 		// JsonSerializer output: {"^op": {...}} (storage/JSONSerializer.cpp)
 		const bytes = [0xf0, 0x00, 0x21, 0x7b, 0x01, cmd, msgId, ...ascii(JSON.stringify(obj))];
 		if (data) bytes.push(0, ...pack(data));
@@ -134,7 +197,7 @@ export class FakeDeluge {
 		setTimeout(() => this.listeners.forEach((cb) => cb(msg)), 0);
 	}
 
-	receive(msg) {
+	receive(msg: Uint8Array): void {
 		if (msg.length > RX_BUFFER) {
 			this.receivedTooLong++; // midi_engine.cpp:741-745: the buffer overflows and the message is dropped
 			return;
@@ -143,7 +206,8 @@ export class FakeDeluge {
 		const msgId = msg[6];
 		let end = 7;
 		while (end < msg.length - 1 && msg[end] !== 0) end++;
-		const json = JSON.parse(String.fromCharCode(...msg.subarray(7, end)));
+		// the client's JSON: {op: args}, with the args smsysex.cpp reads
+		const json: Record<string, FakeArgs> = JSON.parse(String.fromCharCode(...msg.subarray(7, end)));
 		const op = Object.keys(json)[0];
 		const args = json[op];
 		const payload = end < msg.length - 1 ? msg.subarray(end + 1, msg.length - 1) : new Uint8Array(0);
@@ -151,16 +215,43 @@ export class FakeDeluge {
 		if (this.pendingFault === "dropRequest") return;
 		const sessionNum = (msgId & 0x78) >> 3;
 		this.sessions[sessionNum] = this.sessionCounter++;
-		const handler = this[`op_${op}`];
+		const handler = this.#handler(op);
 		if (handler) handler.call(this, msgId, args, payload);
 	}
 
-	#note(op, args, err) {
+	// the handler for an op, read when the request comes (a test may replace one on the instance)
+	#handler(op: string): Handler | undefined {
+		switch (op) {
+			case "session":
+				return this.op_session;
+			case "ping":
+				return this.op_ping;
+			case "open":
+				return this.op_open;
+			case "close":
+				return this.op_close;
+			case "read":
+				return this.op_read;
+			case "write":
+				return this.op_write;
+			case "dir":
+				return this.op_dir;
+			case "delete":
+				return this.op_delete;
+			case "mkdir":
+				return this.op_mkdir;
+			case "rename":
+				return this.op_rename;
+		}
+		return undefined;
+	}
+
+	#note(op: string, args: FakeArgs, err: number): void {
 		this.log.push({ op, args, err });
 	}
 
 	// ---- handlers ----
-	op_session(msgId, args) {
+	op_session(msgId: number, args: FakeArgs): void {
 		let sid = 0;
 		let min = this.sessionCounter;
 		for (let i = 1; i <= 15; i++) {
@@ -177,22 +268,22 @@ export class FakeDeluge {
 		this.#reply(0, { "^session": { sid, tag: args.tag ?? "", midBase: sid << 3, midMin: (sid << 3) + 1, midMax: (sid << 3) + 7 } }, null, 0x04);
 	}
 
-	op_ping(msgId) {
+	op_ping(msgId: number): void {
 		this.#reply(msgId, { "^ping": {} });
 	}
 
-	#entryForFID(fid) {
+	#entryForFID(fid: number): Slot | null {
 		return this.slots.find((s) => s.fileID === fid) ?? null; // smsysex.cpp:87-94, open or not
 	}
-	#closeSlot(s) {
+	#closeSlot(s: Slot): number {
 		if (!s.open) return FR.INVALID_OBJECT;
 		// f_close syncs a modified file: its directory entry gets this handle's size and data, whatever else happened
-		if (s.modified) s.node.data = s.buf.slice(0, s.size);
+		if (s.modified && s.node) s.node.data = s.buf.slice(0, s.size);
 		s.open = false;
 		s.write = 0;
 		return FR.OK;
 	}
-	#findEmptySlot() {
+	#findEmptySlot(): Slot {
 		const free = this.slots.find((s) => !s.open);
 		if (free) return free;
 		const oldest = this.slots.reduce((a, b) => (b.lru < a.lru ? b : a));
@@ -200,7 +291,7 @@ export class FakeDeluge {
 		return oldest;
 	}
 
-	op_open(msgId, args) {
+	op_open(msgId: number, args: FakeArgs): void {
 		const path = args.path ?? "";
 		const write = Number(args.write ?? 0);
 		const s = this.#findEmptySlot();
@@ -215,7 +306,7 @@ export class FakeDeluge {
 		this.#note("open", args, err);
 		this.#reply(msgId, { "^open": { fid: err ? 0 : s.fileID, size: err ? 0 : s.size, err } });
 	}
-	#fopen(s, path, write) {
+	#fopen(s: Slot, path: string, write: number): number {
 		const [dir, name] = this.#split(path);
 		const parent = this.#walk(dir);
 		if (!parent || !parent.isDir) return FR.NO_PATH;
@@ -237,7 +328,7 @@ export class FakeDeluge {
 		return FR.OK;
 	}
 
-	op_close(msgId, args) {
+	op_close(msgId: number, args: FakeArgs): void {
 		const fid = Number(args.fid ?? 0);
 		const s = this.#entryForFID(fid);
 		const err = s ? this.#closeSlot(s) : FR.INVALID_OBJECT;
@@ -245,13 +336,13 @@ export class FakeDeluge {
 		this.#reply(msgId, { "^close": { fid, err } });
 	}
 
-	op_read(msgId, args) {
+	op_read(msgId: number, args: FakeArgs): void {
 		const fid = Number(args.fid ?? 0);
 		const addr = Number(args.addr ?? 0);
 		let size = Math.min(Number(args.size ?? BLOCK), BLOCK);
 		const s = this.#entryForFID(fid);
 		let err = FR.OK;
-		let data;
+		let data: Uint8Array;
 		if (!s) {
 			err = FR.NOT_ENABLED;
 			size = 0;
@@ -276,7 +367,7 @@ export class FakeDeluge {
 		this.#reply(msgId, { "^read": { fid, addr, size, err } }, data);
 	}
 
-	op_write(msgId, args, payload) {
+	op_write(msgId: number, args: FakeArgs, payload: Uint8Array): void {
 		const fid = Number(args.fid ?? 0);
 		const addr = Number(args.addr ?? 0);
 		let size = Math.min(Number(args.size ?? BLOCK), BLOCK);
@@ -306,7 +397,7 @@ export class FakeDeluge {
 		this.#reply(msgId, { "^write": { fid, addr, size, err } });
 	}
 
-	op_dir(msgId, args) {
+	op_dir(msgId: number, args: FakeArgs): void {
 		const path = args.path ?? "/";
 		const offset = Number(args.offset ?? 0);
 		const lines = Math.min(Number(args.lines ?? 20), MAX_DIR_LINES);
@@ -328,7 +419,7 @@ export class FakeDeluge {
 				}
 			}
 		}
-		const list = [];
+		const list: object[] = [];
 		while (st.list && list.length < lines && st.i < st.list.length) {
 			const c = st.list[st.i++];
 			list.push({ name: c.name, size: c.isDir ? 0 : c.data.length, date: 22817, time: 0, attr: c.isDir ? 0x10 : 0x20 });
@@ -338,7 +429,7 @@ export class FakeDeluge {
 		this.#reply(msgId, { "^dir": { list, err } });
 	}
 
-	op_delete(msgId, args) {
+	op_delete(msgId: number, args: FakeArgs): void {
 		const path = args.path ?? "";
 		if (!path) return; // smsysex.cpp:325: an empty path gets no reply at all
 		const [dir, name] = this.#split(path);
@@ -353,7 +444,7 @@ export class FakeDeluge {
 		this.#reply(msgId, { "^delete": { err } });
 	}
 
-	op_mkdir(msgId, args) {
+	op_mkdir(msgId: number, args: FakeArgs): void {
 		const path = args.path ?? "";
 		if (!path) return;
 		const [dir, name] = this.#split(path);
@@ -366,7 +457,7 @@ export class FakeDeluge {
 		this.#reply(msgId, { "^mkdir": { path, err } });
 	}
 
-	op_rename(msgId, args) {
+	op_rename(msgId: number, args: FakeArgs): void {
 		const from = args.from ?? "";
 		const to = args.to ?? "";
 		if (!from || !to) return;

@@ -16,7 +16,7 @@ import {
 	WRITE_CHUNK,
 	MAX_WRITE_CHUNK,
 } from "../lib/sysexfs.ts";
-import { FakeDeluge } from "./fake_deluge.js";
+import { FakeDeluge } from "./fake_deluge.ts";
 import { Rng } from "./helpers.js";
 
 const bytes = (n, seed = 1) => {
