@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { releaseSamples, decaySamples, voiceModel, simulate, estimateVoices } from "../lib/load.js";
+import { releaseSamples, decaySamples, voiceModel, simulate, estimateVoices, soundRecords, tailOf } from "../lib/load.js";
 import { scanSong, rowNotes, parseXml } from "../lib/songxml.js";
 
 test("release times follow the firmware's table: shortest ~6 ms, middle ~2.4 s, longest ~27 s", () => {
@@ -103,4 +103,78 @@ test("estimateVoices: a track plays one clip at a time, so a section counts a so
 	const scan = scanSong(song);
 	const est = estimateVoices({ scan, sounds: scan.sounds, audioClips: [], refs: [], files: new Map() });
 	assert.ok(Math.abs(est.busiest.avg - 2) < 0.1, `the two-note clip alone (plus its short release), not 1 + 2 (got ${est.busiest.avg})`);
+});
+
+// One record per sound (soundRecords): what plays, its tail, its voices and its stereo files, read by the rules and the
+// page alike.
+const kitSong = `<song timePerTimerTick="100" timerTickFraction="0">
+	<instruments>
+		<kit presetName="K"><soundSources>
+			<sound name="KICK"><osc1 type="sample" loopMode="1" fileName="SAMPLES/k.wav"/></sound>
+			<sound name="RIM"><osc1 type="sample" loopMode="1" fileName="SAMPLES/r.wav"/></sound>
+			<sound name="COWB"><osc1 type="sample" loopMode="1" fileName="SAMPLES/c.wav"/></sound>
+		</soundSources></kit>
+	</instruments>
+	<sessionClips>
+		<instrumentClip instrumentPresetName="K" length="96">
+			<noteRows>
+				<noteRow drumIndex="0" noteData="0x00000000000000064014"/>
+				<noteRow drumIndex="1" muted="1" noteData="0x00000000000000064014"/>
+				<noteRow drumIndex="2"/>
+			</noteRows>
+		</instrumentClip>
+	</sessionClips>
+</song>`;
+const mono = { info: { container: "wav", rate: 44100, frames: 1000, channels: 1, bits: 16, dataOffset: 44, formatTag: 1 } };
+const analysisOf = (song, files) => {
+	const scan = scanSong(song);
+	return { scan, sounds: scan.sounds, audioClips: scan.audioClips, refs: scan.refs.map((r) => ({ ...r, resolved: r.active ? r.path : null })), files };
+};
+
+test("plays: a note in a row that isn't muted; a row whose notes are all muted plays nothing but isn't empty", () => {
+	const files = new Map(["k", "r", "c"].map((n) => [`SAMPLES/${n}.wav`, mono]));
+	const [kick, rim, cowb] = soundRecords(analysisOf(kitSong, files));
+	assert.deepEqual([kick.plays, kick.hasNotes], [true, true]);
+	assert.deepEqual([rim.plays, rim.hasNotes], [false, true], "a muted row plays nothing (note_row.cpp:2153), but deleting it loses notes");
+	assert.deepEqual([cowb.plays, cowb.hasNotes], [false, false]);
+	assert.ok(kick.peak === 1 && kick.avg > 0);
+	assert.deepEqual([rim.avg, rim.peak], [0, 0], "no voices from a muted row");
+});
+
+test("a sound's record without a tempo still says whether it plays, but has no voice counts", () => {
+	const files = new Map(["k", "r", "c"].map((n) => [`SAMPLES/${n}.wav`, mono]));
+	const [kick] = soundRecords(analysisOf(kitSong.replace(' timePerTimerTick="100"', ""), files));
+	assert.equal(kick.plays, true);
+	assert.deepEqual([kick.avg, kick.peak], [null, null]);
+});
+
+test("tails: what keeps a voice going after its note, and whether it's long enough to pile voices up", () => {
+	const MIN = -2147483648;
+	assert.deepEqual(tailOf(synth({ env: { release: 0 } })), { kind: "release", long: true }, "release at the middle (~2.4 s)");
+	assert.deepEqual(tailOf(synth({ env: { release: MIN } })), { kind: "release", long: false });
+	assert.deepEqual(tailOf(synth({ release: 10, env: undefined })), { kind: "release", long: true }, "the scanned release when there's no envelope");
+	// sustain 0 without the arpeggiator: note-offs are ignored and the decay ends the voice, whatever the release
+	assert.deepEqual(tailOf(synth({ env: { decay: 0, sustain: MIN, release: MIN } })), { kind: "decay", long: true }, "a 5 s decay");
+	assert.deepEqual(tailOf(synth({ env: { decay: -1889785613, sustain: MIN, release: 2147483647 } })), { kind: "decay", long: false }, "a 0.34 s decay");
+	// with the arpeggiator a note-off starts the release, unless a short decay switches the envelope off first
+	assert.deepEqual(tailOf(synth({ arp: true, env: { decay: 0, sustain: MIN, release: 0 } })), { kind: "release", long: true });
+	assert.deepEqual(tailOf(synth({ arp: true, env: { decay: -1889785613, sustain: MIN, release: 0 } })), { kind: "release", long: false });
+	// a one-shot sample ignores note-offs and plays to its end (sound.cpp:1926), so its release never runs
+	const hit = { oscTypes: ["sample"], loopModes: ["1"], polyphonic: "poly", mode: "subtractive", env: { release: 0 } };
+	assert.deepEqual(tailOf(hit), { kind: "none", long: false });
+	assert.deepEqual(tailOf({ ...hit, loopModes: ["0"] }), { kind: "release", long: true }, "a sample cut at the note's end has the release");
+	// the voice model follows the tail: no release tail, so AUTO cuts each voice at the next note
+	assert.equal(voiceModel({ ...hit, polyphonic: "auto" }, 1000).rule, "mono");
+	assert.equal(voiceModel(synth({ polyphonic: "auto", env: { decay: 0, sustain: MIN } }), null).rule, "mono");
+	assert.equal(voiceModel(synth({ polyphonic: "auto", env: { release: 0 } }), null).rule, "auto");
+});
+
+test("stereo files: the stereo samples a sound plays, matched by the sound, not by its name", () => {
+	const song = kitSong.replace('<sound name="RIM">', '<sound name="KICK">').replace('<noteRow drumIndex="1" muted="1"', '<noteRow drumIndex="1"');
+	const stereo = { info: { ...mono.info, channels: 2 } };
+	const files = new Map([["SAMPLES/k.wav", mono], ["SAMPLES/r.wav", stereo], ["SAMPLES/c.wav", stereo]]);
+	const [kick, kick2, cowb] = soundRecords(analysisOf(song, files));
+	assert.deepEqual(kick.stereoFiles, [], "the first KICK plays a mono file, whatever the other KICK plays");
+	assert.deepEqual(kick2.stereoFiles, ["SAMPLES/r.wav"]);
+	assert.deepEqual(cowb.stereoFiles, ["SAMPLES/c.wav"]);
 });

@@ -4,7 +4,7 @@ import { readZip, writeZip } from "./lib/zip.js";
 import { packageFromFiles, packageFromDevice } from "./lib/package.js";
 import { analyze, otherSongUsers } from "./lib/analyze.js";
 import { runRules } from "./lib/rules.js";
-import { estimateVoices } from "./lib/load.js";
+import { estimateVoices, soundRecords } from "./lib/load.js";
 import { buildOptimized, optSongName } from "./lib/planner.js";
 import { SysexFs } from "./lib/sysexfs.js";
 import { writePlan, writeToDevice, touchedFolders } from "./lib/writeback.js";
@@ -491,20 +491,19 @@ const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "
 /** Advice a ticked fix already takes care of. */
 // an audio clip stretched only because its file isn't 44.1 kHz: the ticked rate fix takes care of it
 const solved = (f) => f.rule === "A-clip-stretch" && f.onlyRate && selected.has(`F-rate:${f.file}`);
-const stereoStill = (f) => f.stereoFile && !fixFindings().some((x) => x.file === f.stereoFile && x.rule.startsWith("F-mono") && selected.has(x.id));
+const stereoStill = (f) => f.stereoFiles?.some((p) => !fixFindings().some((x) => x.file === p && x.rule.startsWith("F-mono") && selected.has(x.id)));
 const openAdvice = () => findings.filter((f) => f.kind === "advice" && !solved(f));
 
-const silent = (f) => {
-	const s = f.sound != null && voices()?.sounds.find((x) => x.index === f.sound);
-	return !!s && (!s.playing || !s.peak);
-};
+// What the analysis knows about a finding's sound (lib/load.js soundRecords), or null.
+const recordOf = (f) => (f.sound != null && soundRecords(analysis)[f.sound]) || null;
+const silent = (f) => recordOf(f)?.plays === false;
 
 /** The advice, one group per setting: [{rule, title, gist, why, items, silent}], heaviest first, fully solved last. */
 function adviceGroups() {
 	const groups = new Map();
 	for (const f of findings.filter((x) => x.kind === "advice")) {
 		if (!groups.has(f.rule)) groups.set(f.rule, { rule: f.rule, title: f.title, gist: f.gist, why: f.why, learnMore: f.learnMore, items: [], silent: 0 });
-		// a sound with no notes in any clip costs no voices: "Kit rows with no notes" covers it
+		// a sound no clip plays (no notes, or only in muted rows) costs no voices; "Kit rows with no notes" covers an empty row
 		if (silent(f)) groups.get(f.rule).silent++;
 		else groups.get(f.rule).items.push(f);
 	}
@@ -516,23 +515,12 @@ const openSettings = () => adviceGroups().filter((g) => !g.items.every(solved)).
 
 // How many voices each sound plays, estimated from the song's notes (lib/load.js). It matched the Deluge's own count on
 // real songs; what one voice costs varies too much by sound to rank by it yet, so the page shows counts, not labels.
-function voices() {
-	if (!analysis) return null;
-	if (analysis.voices === undefined) {
-		try {
-			analysis.voices = estimateVoices(analysis);
-		} catch (e) {
-			console.error(e);
-			analysis.voices = null;
-		}
-	}
-	return analysis.voices;
-}
+const voices = () => (analysis ? estimateVoices(analysis) : null);
 const voiceCount = (v) => (v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
 function voicesOf(f) {
-	const s = f.sound != null && voices()?.sounds.find((x) => x.index === f.sound);
-	if (!s) return null;
-	if (!s.playing || !s.peak) return "no notes";
+	// a sound that doesn't play is left out of the cards (silent above); no count without a tempo or a voice
+	const s = recordOf(f);
+	if (!s?.plays || !s.peak) return null;
 	const arp = s.arp ? " + arpeggiator notes" : "";
 	const v = (n) => `${n} ${n === 1 ? "voice" : "voices"}`;
 	if (s.avg < 0.95) return `now and then, up to ${v(s.peak)}${arp}`;
@@ -604,7 +592,7 @@ function renderAdvice() {
 												: null,
 										)
 									: null,
-								g.silent ? h("p", { class: "muted" }, `Left out: ${plural(g.silent, "sound")} with no notes, which play nothing.`) : null,
+								g.silent ? h("p", { class: "muted" }, `Left out: ${plural(g.silent, "sound")} no clip plays (no notes, or only in muted rows).`) : null,
 								learnMore(g.learnMore),
 							],
 				);

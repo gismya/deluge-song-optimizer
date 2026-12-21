@@ -184,3 +184,32 @@ test("every learn-more link points at the Deluge Community docs", () => {
 		assert.ok(r.learnMore.label.length > 3, r.id);
 	}
 });
+
+test("a row whose notes are all muted: not a row with no notes, but the filters card leaves it out as it plays nothing", () => {
+	const clip = (muted, notes) => ({ section: 0, length: 96, rows: [{ length: null, muted, notes }] });
+	const kit = {};
+	const row = (name, clips) => sound(name, { inKit: true, kitNode: kit, kitName: "808", filters: { lpf: "set", hpf: null }, clips });
+	const findings = runRules(analysis([row("KICK", [clip(false, [[0, 24]])]), row("RIM", [clip(true, [[0, 24]])]), row("COWB", [clip(false, [])])]));
+	assert.deepEqual(
+		findings.filter((f) => f.rule === "A-unused-rows").map((f) => f.detail),
+		["1 of 3 rows: COWB"],
+	);
+	assert.deepEqual(
+		findings.filter((f) => f.rule === "A-filters").map((f) => f.subject),
+		["KICK"],
+	);
+});
+
+test("unison: the stereo files are the sound's own, even when another sound has the same name", () => {
+	const ref = (soundIndex, path) => ({ active: true, resolved: path, positions: {}, context: { kind: "sound", name: "KICK", soundIndex } });
+	const info = (channels) => ({ problems: [], users: new Set(), info: { container: "wav", rate: 44100, frames: 100, channels, bits: 16, dataOffset: 44, formatTag: 1 } });
+	const a = {
+		sounds: [sound("KICK", { unison: 2 }), sound("KICK")],
+		audioClips: [],
+		refs: [ref(0, "SAMPLES/mono.wav"), ref(1, "SAMPLES/wide.wav")],
+		files: new Map([["SAMPLES/mono.wav", info(1)], ["SAMPLES/wide.wav", info(2)]]),
+	};
+	const unison = runRules(a).filter((f) => f.rule === "A-unison");
+	assert.equal(unison.length, 1);
+	assert.deepEqual(unison[0].stereoFiles, []);
+});

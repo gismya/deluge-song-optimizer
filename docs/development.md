@@ -78,6 +78,19 @@ The settings come from the sound and from each clip that plays it: a synth clip'
 value + offsets on 1.4; `paramValues` in `lib/songxml.js`). A rule takes the setting's heaviest value. A synth's
 arpeggiator is read from its clips, where the firmware keeps it.
 
+What a sound does in the song has one answer, its record: `soundRecords(analysis)[i]` in `lib/load.js`, for
+`analysis.sounds[i]`. Read it instead of working it out from the clips again:
+
+- `plays`: a clip plays a note of it. A muted row plays nothing (`model/note/note_row.cpp:2153`).
+- `hasNotes`: some row has notes, muted rows too. Only a row without notes can go without losing anything.
+- `tail`: what keeps its voices going after a note, `{kind: "release" | "decay" | "none", long}`.
+- `avg`, `peak`: its voices over its busiest clip (`null` without a tempo).
+- `stereoFiles`: the stereo files it plays. Match files to a sound by its index, not its name: names repeat across
+  kits.
+
+The page reads the same record. It leaves a sound that doesn't play out of the advice cards, so a rule that names
+`sound` doesn't need to check `plays` itself.
+
 ## What the output is
 
 - Converted files get new names next to the originals, named after their content: `KICK_OPT_1A2B3C4D.WAV`, the

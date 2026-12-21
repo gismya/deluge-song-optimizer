@@ -274,13 +274,14 @@ test("what moves a sample's pitch, read from the sound and from the clips that p
 	assert.deepEqual(by("HAT").pitchMovers, [], "linear interpolation already");
 });
 
-test("reverb senders: sounds a clip plays, kits, audio clips and clip params; not silent sounds or a send of 0", () => {
+test("reverb senders: sounds a clip plays, kits, audio clips and clip params; not silent sounds (no notes, or only muted ones) or a send of 0", () => {
 	const note = "0x" + "00000000" + "00000018" + "40" + "14"; // pos 0, length 24, velocity, probability
 	const s = scanSong(`<?xml version="1.0" encoding="UTF-8"?>
 <song>
 	<instruments>
 		<sound presetName="WET"><osc1 type="saw"/><defaultParams reverbAmount="0x00000000"/></sound>
 		<sound presetName="UNPLAYED"><osc1 type="saw"/><defaultParams reverbAmount="0x00000000"/></sound>
+		<sound presetName="MUTED"><osc1 type="saw"/><defaultParams reverbAmount="0x00000000"/></sound>
 		<sound presetName="DRY"><osc1 type="saw"/><defaultParams reverbAmount="0x80000000"/></sound>
 		<sound presetName="DRY14"><osc1 type="saw"/><defaultParams reverbAmount="1:80000000"/></sound>
 		<sound presetName="AUTOMATED"><osc1 type="saw"/></sound>
@@ -289,6 +290,7 @@ test("reverb senders: sounds a clip plays, kits, audio clips and clip params; no
 		<instrumentClip instrumentPresetName="WET"><noteRows><noteRow y="60" noteData="${note}"/></noteRows></instrumentClip>
 		<instrumentClip instrumentPresetName="DRY14"><noteRows><noteRow y="60" noteData="${note}"/></noteRows></instrumentClip>
 		<instrumentClip instrumentPresetName="DRY"><noteRows><noteRow y="60" noteData="${note}"/></noteRows></instrumentClip>
+		<instrumentClip instrumentPresetName="MUTED"><noteRows><noteRow y="60" muted="1" noteData="${note}"/></noteRows></instrumentClip>
 		<instrumentClip instrumentPresetName="AUTOMATED"><soundParams reverbAmount="0x800000000000000000000000"/><noteRows/></instrumentClip>
 		<audioClip trackName="VOX" filePath="SAMPLES/vox.wav"><params reverbAmount="0x10000000"/></audioClip>
 	</sessionClips>
@@ -355,18 +357,20 @@ test("filters: on as the firmware decides, and what keeps each on", () => {
 	assert.deepEqual(f(open, "", 'lpfMode="24dBDrive"'), { lpf: "drive", hpf: null });
 });
 
-test("analog delay: on when ANALOG and feedback above 0, for played sounds, kits (kitParams) and the song (songParams)", () => {
+test("analog delay: on when ANALOG and feedback above 0, for played sounds (not muted ones), kits (kitParams) and the song (songParams)", () => {
 	const song = scanSong(`<?xml version="1.0"?>
 <song timePerTimerTick="229"><delay analog="1"/><songParams delayFeedback="0x10000000"/>
 <instruments>
 	<sound presetName="ON"><osc1 type="saw"/><delay analog="1"/><defaultParams delayFeedback="0x00000000"/></sound>
 	<sound presetName="OFF"><osc1 type="saw"/><delay analog="1"/><defaultParams delayFeedback="0x80000000"/></sound>
 	<sound presetName="DIGITAL"><osc1 type="saw"/><delay analog="0"/><defaultParams delayFeedback="0x00000000"/></sound>
+	<sound presetName="MUTED"><osc1 type="saw"/><delay analog="1"/><defaultParams delayFeedback="0x00000000"/></sound>
 	<kit presetName="K"><delay analog="1"/><soundSources><sound name="A"><osc1 type="saw"/></sound></soundSources></kit>
 </instruments><sessionClips>
 	<instrumentClip instrumentPresetName="ON"><noteRows><noteRow y="60" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 	<instrumentClip instrumentPresetName="OFF"><noteRows><noteRow y="60" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 	<instrumentClip instrumentPresetName="DIGITAL"><noteRows><noteRow y="60" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
+	<instrumentClip instrumentPresetName="MUTED"><noteRows><noteRow y="60" muted="1" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 	<instrumentClip instrumentPresetName="K"><kitParams delayFeedback="0x20000000"/><noteRows><noteRow drumIndex="0" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
 </sessionClips></song>`);
 	assert.deepEqual(song.analogDelays.map((d) => d.name).sort(), ["K", "ON", "the song"]);
