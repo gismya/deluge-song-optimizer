@@ -1,7 +1,7 @@
 // How many voices each sound plays, estimated from the song's notes: the "how much" half of a finding's impact (the
 // other half is what one voice costs). It simulates each clip's loop with the firmware's voice rules:
 // - a voice lasts its note plus the release, or to the end of a one-shot sample, or to the end of the decay when
-//   sustain is 0 (modulation/envelope.cpp:62-66: sustain 0 switches the envelope off; note-offs are ignored then); a
+//   sustain is 0 (modulation/envelope.cpp:62-74: sustain 0 switches the envelope off; note-offs are ignored then); a
 //   voice of samples only, without noise, also ends with its samples (voice.cpp:1257, 1686-1708);
 // - POLY overlaps voices up to MAX VOICES, stealing the oldest (sound.cpp:4909-4915);
 // - any other POLYPHONY cuts the releasing voices when a note starts (sound.cpp:1611-1643). MONO cuts them all, and
@@ -130,7 +130,7 @@ function oscillators(sound: SoundVoicing): { sampleBound: boolean; endsAtSample:
  * What keeps a sound's voices going after its note: {kind, long}. sampleLen: its longest sample in samples at 44.1 kHz
  * (null: none).
  * - "decay": SUSTAIN 0 without the arpeggiator. The sound has no tails, so note-offs are ignored (voice.cpp:581) and
- *   the voice plays through its decay, whatever the release; then the envelope switches off (envelope.cpp:62-66). A
+ *   the voice plays through its decay, whatever the release; then the envelope switches off (envelope.cpp:62-74). A
  *   sample that stops at its end ends the voice first if it's shorter.
  * - "sample": one-shot samples (oscillators), which ignore note-offs too and play to their end (sound.cpp:1926), so
  *   the release never runs: the sample's length is the tail.

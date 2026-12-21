@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runRules, RULES } from "../lib/rules.ts";
+import { citeParts, FIRMWARE_COMMIT } from "../lib/firmware.ts";
 import { parseXml } from "../lib/xml.ts";
 import { parseAudio } from "../lib/audio.ts";
 import { soundRecords } from "../lib/load.ts";
@@ -187,6 +188,37 @@ test("every rule has its help lines (help.html)", () => {
 		assert.ok(typeof r.when === "string" && r.when.length > 20 && r.when.endsWith("."), `${r.id}: when`);
 		assert.ok(typeof r.gist === "string" && r.gist.split(" ").length <= 12 && r.gist.endsWith("."), `${r.id}: gist`);
 		assert.equal(r.kind === "fix", typeof r.ticked === "boolean", `${r.id}: ticked`);
+	}
+});
+
+test("a cite's firmware references are links to the file and lines at the pinned commit (help.html)", () => {
+	const url = (path: string, lines = "") => `https://github.com/gismya/deluge-generative/blob/${FIRMWARE_COMMIT}/src/deluge/${path}${lines}`;
+	assert.deepEqual(citeParts("processing/sound/sound.cpp:1612-1644 (a, 2, 3); sound.cpp:1926-1960; model/voice/voice.cpp:581+; sound.h:121, 5-6"), [
+		{ text: "processing/sound/sound.cpp:1612-1644", url: url("processing/sound/sound.cpp", "#L1612-L1644") },
+		" (a, 2, 3); ",
+		{ text: "sound.cpp:1926-1960", url: url("processing/sound/sound.cpp", "#L1926-L1960") },
+		"; ",
+		{ text: "model/voice/voice.cpp:581", url: url("model/voice/voice.cpp", "#L581") },
+		"+; ",
+		{ text: "sound.h:121", url: url("processing/sound/sound.h", "#L121") },
+		", ",
+		{ text: "5-6", url: url("processing/sound/sound.h", "#L5-L6") },
+	]);
+	assert.deepEqual(citeParts("storage/audio/audio_file.cpp:159-166 (x), 336-340; audio_file_manager.cpp; ff.h:1"), [
+		{ text: "storage/audio/audio_file.cpp:159-166", url: url("storage/audio/audio_file.cpp", "#L159-L166") },
+		" (x), ",
+		{ text: "336-340", url: url("storage/audio/audio_file.cpp", "#L336-L340") },
+		"; ",
+		{ text: "audio_file_manager.cpp", url: url("storage/audio/audio_file_manager.cpp") },
+		"; ",
+		{ text: "ff.h:1", url: url("storage/audio/ff.h", "#L1") },
+	]);
+	assert.deepEqual(citeParts("sound.cpp:12 (no folder before it)"), ["sound.cpp:12 (no folder before it)"]);
+	for (const r of RULES) {
+		const parts = citeParts(r.cite);
+		assert.equal(parts.map((p) => (typeof p === "string" ? p : p.text)).join(""), r.cite, r.id);
+		const text = parts.filter((p) => typeof p === "string").join(" ");
+		assert.doesNotMatch(text, /\.(cpp|h|c)\b/, `${r.id}: a file name that isn't a link`);
 	}
 });
 

@@ -11,7 +11,8 @@ const int32 = (hex: string): number => parseInt(hex, 16) | 0;
  * - "0x" + 8 hex digits, then 16 per automation node: its value (8) and position (8) (modulation/automation/
  *   auto_param.cpp:2050-2077, 1.3);
  * - "1:" + the clip value (8 hex digits, or "w" + 16), then per node its position (8 hex digits) and its offset from
- *   the clip value, encoded the same way (auto_param_storage.cpp writeLayeredToFile, 1.4 on);
+ *   the clip value, encoded the same way (writeLayeredToFile, 1.4 on: in upstream's
+ *   modulation/automation/auto_param_storage.cpp, which the fork doesn't have);
  * - a plain decimal (old files, and a few settings).
  * So a value is automated when there's more than one; a ":" alone doesn't say so.
  */

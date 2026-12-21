@@ -206,7 +206,7 @@ export class FakeDeluge {
 
 	receive(msg: Uint8Array): void {
 		if (msg.length > RX_BUFFER) {
-			this.receivedTooLong++; // midi_engine.cpp:741-745: the buffer overflows and the message is dropped
+			this.receivedTooLong++; // midi_engine.cpp:783-787: the buffer overflows and the message is dropped
 			return;
 		}
 		if (msg[0] !== 0xf0 || msg[1] !== 0x00 || msg[2] !== 0x21 || msg[3] !== 0x7b || msg[4] !== 0x01 || msg[5] !== 0x04) return;

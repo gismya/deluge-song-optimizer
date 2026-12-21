@@ -66,7 +66,7 @@ const PITCH_TARGETS: Record<string, number[]> = { pitch: [0, 1], oscAPitch: [0],
 // Whether a filter runs on every voice, and what keeps it on: "set" (FREQUENCY away from open), "morph", "cable",
 // "expression" (only cables from X, Y or aftertouch: at 0, so doing nothing, unless a controller sends them: an MPE
 // controller or an external mod wheel, model/instrument/melodic_instrument.cpp:358-391; the default patch has Y to the
-// LPF, processing/sound/sound.cpp:271-294), "drive" (the LPF's Drive mode always runs), or null. As the firmware decides it (processing/sound/sound.cpp:2526-2537):
+// LPF, processing/sound/sound.cpp:274-294), "drive" (the LPF's Drive mode always runs), or null. As the firmware decides it (processing/sound/sound.cpp:2526-2537):
 // the LPF runs unless FREQUENCY is at 0x7FFFFFD2 or above, MORPH at its minimum and nothing patched to FREQUENCY; the
 // HPF unless FREQUENCY and MORPH are at their minimum and nothing is patched. MODE OFF switches one off
 // (model/voice/voice.cpp:997-998). Any root (the sound's params, each clip's) and any automation value counts.

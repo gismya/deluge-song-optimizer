@@ -80,7 +80,12 @@ deploying.
 
 ## License
 
-[GPL-3.0](LICENSE). Firmware paths in the code (`processing/sound/sound.cpp:…`) are under `src/deluge/` in the
-[Deluge community firmware](https://github.com/SynthstromAudible/DelugeFirmware). The page was started in
-[gismya/deluge-generative](https://github.com/gismya/deluge-generative), a firmware fork, and moved here with its
+[GPL-3.0](LICENSE). The page was started in [gismya/deluge-generative](https://github.com/gismya/deluge-generative), a
+fork of the [Deluge community firmware](https://github.com/SynthstromAudible/DelugeFirmware), and moved here with its
 history.
+
+Firmware citations (`processing/sound/sound.cpp:1926-1960`, in the code, the docs and the help page) are paths under
+`src/deluge/`, and their line numbers refer to gismya/deluge-generative at [`22d54b0`][firmware], not upstream: the
+fork's lines differ. `lib/firmware.ts` holds that commit, and the help page links each citation to its lines there.
+
+[firmware]: https://github.com/gismya/deluge-generative/tree/22d54b014831cab31fd13ec4776f53a70061dec8

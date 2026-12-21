@@ -1,5 +1,6 @@
 // help.html: lists every check straight from the rules table, so the help can't drift from what the page does.
 
+import { citeParts, FIRMWARE_COMMIT, FIRMWARE_REPO, FIRMWARE_TREE } from "./lib/firmware.ts";
 import { RULES } from "./lib/rules.ts";
 import type { Rule, RuleKind } from "./lib/types.ts";
 
@@ -46,7 +47,7 @@ const check = (r: Rule) =>
 			h("p", {}, h("b", {}, "Shows up when: "), r.when),
 			r.why ? h("p", {}, r.why) : null,
 			r.learnMore ? h("p", { class: "learn-more" }, h("a", { href: r.learnMore.url, target: "_blank", rel: "noopener" }, `Learn more: ${r.learnMore.label}`)) : null,
-			h("div", { class: "cite" }, `Firmware: ${r.cite}`),
+			h("div", { class: "cite" }, "Firmware: ", citeParts(r.cite).map((p) => (typeof p === "string" ? p : h("a", { href: p.url, target: "_blank", rel: "noopener" }, p.text)))),
 		),
 	);
 
@@ -63,4 +64,8 @@ if (target) target.open = true;
 
 const box = h("input", { type: "checkbox", id: "show-cites" });
 box.addEventListener("change", () => document.body.classList.toggle("show-cites", box.checked));
-byId("cite-toggle-slot").replaceChildren(box, h("label", { for: "show-cites" }, "Show where each check comes from in the firmware"));
+byId("cite-toggle-slot").replaceChildren(
+	box,
+	h("label", { for: "show-cites" }, "Show where each check comes from in the firmware"),
+	h("span", {}, "(line numbers: ", h("a", { href: FIRMWARE_TREE, target: "_blank", rel: "noopener" }, `${FIRMWARE_REPO} at ${FIRMWARE_COMMIT.slice(0, 7)}`), ")"),
+);

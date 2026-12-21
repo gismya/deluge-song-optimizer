@@ -1,6 +1,6 @@
 // Rescaling song XML sample positions when a file is resampled.
 // Positions are frames at the file's own rate (sample_holder.cpp:172-186), clamped or zeroed on load when they
-// disagree with the file (sample_holder.cpp:116-135, sample_holder_for_voice.cpp:286-297). The rules here keep
+// disagree with the file (sample_holder.cpp:116-135, sample_holder_for_voice.cpp:253-263). The rules here keep
 // every value on the same side of the file end, and keep start < end and loopStart < loopEnd.
 
 import type { Loop, PositionName } from "./types.ts";
@@ -8,7 +8,7 @@ import type { Loop, PositionName } from "./types.ts";
 /** Sample positions as numbers (a zone, or an audio clip's start and end). */
 export type Zone = Partial<Record<PositionName, number>>;
 
-const TO_END = 9999999; // endSamplePos "to the end of the file" (sample_holder.cpp:30,127)
+const TO_END = 9999999; // endSamplePos "to the end of the file" (sample_holder.cpp:31, 134)
 
 function mapValue(x: number, oldLen: number, newLen: number, { audioClip = false, keepNonZero = false } = {}): number {
 	if (x === 0 || x === TO_END) return x;

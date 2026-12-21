@@ -52,7 +52,7 @@ export function parseAudio(bytes: Uint8Array, fileSize = bytes.length): AudioInf
 	const le = info.container === "wav";
 	info.bigEndian = !le;
 
-	// Walk chunks; only the first of each kind counts (audio_file.cpp:80-88).
+	// Walk the chunks as the firmware does, odd sizes padded (audio_file.cpp:64-88). Only the first of each kind is read.
 	let p = 12;
 	while (p + 8 <= bytes.length) {
 		const id = FOURCC(v, p);

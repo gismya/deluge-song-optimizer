@@ -8,7 +8,7 @@
 //   reply    F0 00 21 7B 01 05 <msgId> <JSON> [00 <7-bit packed data>] F7    (storage/smsysex.cpp:123-128)
 // The session reply is the one exception: command 04 and msgId 0 (smsysex.cpp:116-121, 745).
 // A request, F0 to F7, must fit the 1024-byte receive buffer, or the firmware drops it without a reply
-// (io/midi/midi_device.h:161, midi_engine.cpp:741-745). A read returns at most 1024 bytes (smsysex.cpp:31, 524).
+// (io/midi/midi_device.h:161, midi_engine.cpp:783-787). A read returns at most 1024 bytes (smsysex.cpp:31, 524).
 // The firmware handles one queued request at a time, in order (smsysex.cpp:781-854).
 
 import type { DirLine } from "./types.ts";

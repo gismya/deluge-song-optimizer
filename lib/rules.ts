@@ -526,7 +526,7 @@ export const RULES: Rule[] = [
 		when: "A sound runs its LPF or HPF: FREQUENCY away from fully open, MORPH up, a cable to it, or automation. LPF Drive has its own card.",
 		gist: "each filter that's on adds work to every voice.",
 		why: "Each filter that's on adds work to every voice: about a third more for a simple synth voice. Listed first: open filters kept on only by the Y cable new sounds get (from MPE or a mod wheel). It does nothing without such a controller, so delete it if you don't use one. Switch the others off only where you don't hear them: LPF FREQUENCY all the way up with MORPH at 0 and nothing patched to it, HPF FREQUENCY all the way down, or MODE OFF.",
-		cite: "processing/sound/sound.cpp:2526-2537 (doLPF/doHPF), 3217-3219; model/voice/voice.cpp:997-998 (MODE OFF); hardware run on 1.4: a running filter costs 1.25-1.55x a 470 ns saw voice; Y: model/instrument/melodic_instrument.cpp:358-391, default patch processing/sound/sound.cpp:271-294",
+		cite: "processing/sound/sound.cpp:2526-2537 (doLPF/doHPF), 3217-3219; model/voice/voice.cpp:997-998 (MODE OFF); hardware run on 1.4: a running filter costs 1.25-1.55x a 470 ns saw voice; Y: model/instrument/melodic_instrument.cpp:358-391, default patch processing/sound/sound.cpp:274-294",
 		learnMore: {"label": "Filters: modes and morph", "url": "https://delugecommunity.com/guidebook/07-synthesizers/07-filters/"},
 		detect(a) {
 			const say: Record<string, string> = { set: "", morph: " (open, kept on by MORPH)", cable: " (open, kept on by a cable)", expression: " (open, kept on only by the Y cable)" };

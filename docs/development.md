@@ -1,5 +1,10 @@
 # Development
 
+Firmware citations here and in the code (`sound.cpp:1926-1960`) are paths under `src/deluge/` in
+gismya/deluge-generative at [`22d54b0`][firmware], the fork the page started in: its line numbers differ from
+upstream's. A bare file name is in the folder of the path cited before it. `lib/firmware.ts` holds the commit; the help
+page links each rule's `cite` there (`citeParts`).
+
 ## Run it
 
 The code is TypeScript (strict). The browser gets it compiled: `npm run build` writes the site to `dist/`, which you
@@ -84,7 +89,8 @@ have no cycle either (the same test).
 - `audio.ts`: WAV and AIFF parsing, decoding and writing. `mono.ts`, `resample.ts` and `rescale.ts`: stereo to mono,
   resampling, and the sample positions a resampled file moves.
 - `analyze.ts`: one song, analysed. `load.ts`: what each sound does in the song (its record) and the voice estimate.
-- `rules.ts`: the rules table. `report.ts`: the advice cards. `session.ts`: the check session.
+- `rules.ts`: the rules table, and `firmware.ts` the firmware commit its cites refer to. `report.ts`: the advice
+  cards. `session.ts`: the check session.
 - `verdict.ts` and `words.ts`: what the page tells the musician.
 - `planner.ts`: the optimized package. `writeback.ts`: writing it to the card over USB. `sysex.ts`: the SysEx file
   protocol's bytes (framing, packing, the requests and replies, the firmware's limits and FatFS codes). `sysexfs.ts`:
@@ -159,8 +165,9 @@ fields, and `lib/types.ts` types them (`Rule`, a union by `kind`; what `detect` 
 - `ticked`, for fixes: whether the box starts ticked; `mono`, for a fix that makes a stereo file mono (the unison card
   stops saying the sound does twice the work);
 - `heavy`, for advice: the setting is heavy enough that voice priority matters ("Voice priority" fires on it);
-- `why`, `cite` (where in the firmware the rule comes from) and `learnMore`, a Deluge Community docs page that says
-  more than the card does;
+- `why`, `cite` (where in the firmware the rule comes from: `file:lines` under `src/deluge/`, which the help page
+  links; a bare file name takes the folder of a path before it, one of the same name first) and `learnMore`, a Deluge
+  Community docs page that says more than the card does;
 - `detect(analysis, earlier, context)`, which returns the findings. `earlier` holds the findings of the rules above it;
   `context.otherUsers` says which other songs use the song's files, once "Check the other songs" has read them
   (`runRules(analysis, {otherUsers})`), and is null until then; `context.rules` is the table being run.
@@ -238,13 +245,13 @@ What a sound does in the song has one answer, its record: `soundRecords(analysis
 `analysis.sounds[i]` (`recordOf(analysis, sound)` for one sound). Read it instead of working it out from the clips
 again:
 
-- `plays`: a clip plays a note of it. A muted row plays nothing (`model/note/note_row.cpp:2153`).
+- `plays`: a clip plays a note of it. A muted row plays nothing ([`model/note/note_row.cpp:2153`][note_row-cpp-2153]).
 - `hasNotes`: some row has notes, muted rows too. Only a row without notes can go without losing anything.
 - `tail`: what keeps its voices going after a note, `{kind: "release" | "decay" | "sample", long}`: the release after
   the note-off; the decay with SUSTAIN at 0, which ignores note-offs (or the sample's end, if a sample that stops there
   is shorter); or the sample, for one-shot samples (REPEAT ONCE in a subtractive sound without noise and without the
-  arpeggiator), which ignore note-offs and play to their end (`allowNoteTails`, `sound.cpp:1926-1960`). `long`: half a
-  second or more (a release knob at the middle or above).
+  arpeggiator), which ignore note-offs and play to their end (`allowNoteTails`,
+  [`sound.cpp:1926-1960`][sound-cpp-1926-1960]). `long`: half a second or more (a release knob at the middle or above).
 - `avg`, `peak`: its voices over its busiest clip (`null` without a tempo).
 - `stereoFiles`: the stereo files it plays. Match files to a sound by its index, not its name: names repeat across
   kits.
@@ -272,8 +279,9 @@ count.
   splices new values in (`spliceText`), so every other byte stays as the firmware wrote it: raw `&`, CP437 names, element or
   attribute form, several top-level elements.
 - Every written WAV is format tag 1, 16-bit (24 if the depth wasn't reduced), 1-2 channels. It has `fmt `, then
-  `smpl`/`inst` (kept), then `data` last: a chunk after `data` costs a cluster read at load (`audio_file.cpp:64-71`).
-- Wavetables (a wavetable osc, or a `clm ` chunk) are never touched (`audio_file.cpp:107-119`).
+  `smpl`/`inst` (kept), then `data` last: a chunk after `data` costs a cluster read at load
+  ([`audio_file.cpp:64-71`][audio_file-cpp-64-71]).
+- Wavetables (a wavetable osc, or a `clm ` chunk) are never touched ([`audio_file.cpp:107-119`][audio_file-cpp-107-119]).
 - There's no "convert to 32-bit": it's never cheaper. 32-bit takes twice the RAM and SD reading of 16-bit, and float
   costs a pass on every load.
 
@@ -301,3 +309,9 @@ HTTPS is what lets Web MIDI with SysEx work. To publish (after `npx wrangler log
 - delugemu's USB-MIDI doesn't deliver host input with the pinned build, so the emulator check runs over DIN.
 - The songs this writes have been checked against the firmware's load rules in code and on 91 real songs, but not
   loaded and played on a Deluge yet.
+
+[firmware]: https://github.com/gismya/deluge-generative/tree/22d54b014831cab31fd13ec4776f53a70061dec8
+[note_row-cpp-2153]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/model/note/note_row.cpp#L2153
+[sound-cpp-1926-1960]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/processing/sound/sound.cpp#L1926-L1960
+[audio_file-cpp-64-71]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/audio/audio_file.cpp#L64-L71
+[audio_file-cpp-107-119]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/audio/audio_file.cpp#L107-L119

@@ -46,34 +46,60 @@ the Deluge…" puts the optimized song and samples back on it. No card swapping.
 
 ## Protocol facts the client relies on
 
-From the firmware (paths under `src/deluge/`), not from other clients:
+From the firmware, not from other clients. The paths are under `src/deluge/` in gismya/deluge-generative at
+[`22d54b0`](https://github.com/gismya/deluge-generative/tree/22d54b014831cab31fd13ec4776f53a70061dec8) (its line
+numbers differ from upstream's), and each links to its lines there:
 
 - A request is `F0 00 21 7B 01 04 <id> <JSON> [00 <7-bit packed data>] F7`, the reply the same with `05`
-  (`io/midi/midi_engine.cpp:868`, `storage/smsysex.cpp:123-128`). The session reply alone comes as `04` with id 0
-  (`smsysex.cpp:116-121, 745`).
+  ([`io/midi/midi_engine.cpp:868`][midi_engine-cpp-868], [`storage/smsysex.cpp:123-128`][smsysex-cpp-123-128]). The
+  session reply alone comes as `04` with id 0 ([`smsysex.cpp:116-121`][smsysex-cpp-116-121], [`745`][smsysex-cpp-745]).
 - A request over 1024 bytes, F0 to F7, overflows the receive buffer and is dropped without a reply
-  (`io/midi/midi_device.h:161`, `midi_engine.cpp:741-745`). A read returns at most 1024 bytes (`smsysex.cpp:524`).
-- At most 4 files are open; a fifth open silently closes the least recently used one (`smsysex.cpp:97-114`), whose
-  fid then answers `FR_NOT_ENABLED` (12). A failed open still takes a slot and a fid.
+  ([`io/midi/midi_device.h:161`][midi_device-h-161], [`midi_engine.cpp:783-787`][midi_engine-cpp-783-787]). A read
+  returns at most 1024 bytes ([`smsysex.cpp:524`][smsysex-cpp-524]).
+- At most 4 files are open; a fifth open silently closes the least recently used one
+  ([`smsysex.cpp:97-114`][smsysex-cpp-97-114]), whose fid then answers `FR_NOT_ENABLED` (12). A failed open still takes
+  a slot and a fid.
 - A write block that doesn't unpack to exactly `size` bytes is written as 0 bytes with `err 0`
-  (`smsysex.cpp:635`, `util/pack.c:41`): the client checks every reply's size.
-- `open` with `write: 1` is `FA_CREATE_ALWAYS`: it truncates an existing file (`smsysex.cpp:146`). `rename` is
-  `f_rename`, which fails with `FR_EXIST` rather than replace.
-- `delete`, `mkdir` and `rename` with an empty path get no reply at all (`smsysex.cpp:325, 363, 406`).
-- Names travel as raw code-page-437 bytes in the JSON, unescaped (`storage/JSONSerializer.cpp`). A byte over 0x7F
-  can't go in a SysEx message, so a non-ASCII name can't be opened, and a folder that holds one lists badly.
-- Requests are handled one at a time, in order, only while the card is idle (`smsysex.cpp:781-787`). The client keeps
-  2 reads or 2 writes in flight, matches each reply by id and by fid and address (an id is reused after 7), and
-  retries a lost reply. A retried `open` closes the handle the lost try opened before writing anything: closing it
-  later would write its empty directory entry over the file.
+  ([`smsysex.cpp:635`][smsysex-cpp-635], [`util/pack.c:41`][pack-c-41]): the client checks every reply's size.
+- `open` with `write: 1` is `FA_CREATE_ALWAYS`: it truncates an existing file ([`smsysex.cpp:146`][smsysex-cpp-146]).
+  `rename` is `f_rename`, which fails with `FR_EXIST` rather than replace.
+- `delete`, `mkdir` and `rename` with an empty path get no reply at all ([`smsysex.cpp:325`][smsysex-cpp-325],
+  [`363`][smsysex-cpp-363], [`406`][smsysex-cpp-406]).
+- Names travel as raw code-page-437 bytes in the JSON, unescaped ([`storage/JSONSerializer.cpp`][JSONSerializer-cpp]). A
+  byte over 0x7F can't go in a SysEx message, so a non-ASCII name can't be opened, and a folder that holds one lists
+  badly.
+- Requests are handled one at a time, in order, only while the card is idle
+  ([`smsysex.cpp:781-787`][smsysex-cpp-781-787]). The client keeps 2 reads or 2 writes in flight, matches each reply by
+  id and by fid and address (an id is reused after 7), and retries a lost reply. A retried `open` closes the handle the
+  lost try opened before writing anything: closing it later would write its empty directory entry over the file.
 - The Deluge's USB send ring holds 1024 USB-MIDI packets of 3 bytes and drops what doesn't fit
-  (`io/midi/midi_device_manager.h:42`, `midi_device_manager.cpp:692-695`). A 1024-byte read reply is 1242 bytes: 2
-  fit, while 4 in flight lost replies on the desk Deluge every few hundred requests. A reply that arrives with less
-  data than its `size` is treated as lost and retried.
+  ([`io/midi/midi_device_manager.h:42`][midi_device_manager-h-42],
+  [`midi_device_manager.cpp:692-695`][midi_device_manager-cpp-692-695]). A 1024-byte read reply is 1242 bytes: 2 fit,
+  while 4 in flight lost replies on the desk Deluge every few hundred requests. A reply that arrives with less data than
+  its `size` is treated as lost and retried.
 - Writes go in 512-byte blocks. On the desk Deluge a 757-byte USB write once came out a byte short (cause unknown;
   `USB_BLOCKS` in `scripts/generative/deluge_files.py` in gismya/deluge-generative); 833 would still fit the buffer.
 - Whether the Deluge is playing is only guessed from MIDI clock: the firmware has no SysEx query for it outside the
   test-port build.
+
+[midi_engine-cpp-868]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/io/midi/midi_engine.cpp#L868
+[smsysex-cpp-123-128]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L123-L128
+[smsysex-cpp-116-121]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L116-L121
+[smsysex-cpp-745]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L745
+[midi_device-h-161]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/io/midi/midi_device.h#L161
+[midi_engine-cpp-783-787]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/io/midi/midi_engine.cpp#L783-L787
+[smsysex-cpp-524]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L524
+[smsysex-cpp-97-114]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L97-L114
+[smsysex-cpp-635]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L635
+[pack-c-41]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/util/pack.c#L41
+[smsysex-cpp-146]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L146
+[smsysex-cpp-325]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L325
+[smsysex-cpp-363]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L363
+[smsysex-cpp-406]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L406
+[JSONSerializer-cpp]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/JSONSerializer.cpp
+[smsysex-cpp-781-787]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/storage/smsysex.cpp#L781-L787
+[midi_device_manager-h-42]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/io/midi/midi_device_manager.h#L42
+[midi_device_manager-cpp-692-695]: https://github.com/gismya/deluge-generative/blob/22d54b014831cab31fd13ec4776f53a70061dec8/src/deluge/io/midi/midi_device_manager.cpp#L692-L695
 
 ## Measured
 
