@@ -10,7 +10,6 @@ import type { Transport } from "./lib/sysexfs.ts";
 import { writePlan, writeToDevice, touchedFolders } from "./lib/writeback.ts";
 import type {
 	AdviceItem,
-	Analysis,
 	AnalyzeProgress,
 	AudioInfo,
 	BuildOptions,
@@ -465,9 +464,9 @@ function showPortPicker(access: MIDIAccess): void {
 		const input = access.inputs.get($("port-in").value);
 		const output = access.outputs.get($("port-out").value);
 		const fs = input && output ? await tryPair(input, output, 2000) : null;
-		if (fs) {
+		if (input && fs) {
 			$("port-pick").hidden = true;
-			connected(access, fs, String(access.inputs.get($("port-in").value)?.name));
+			connected(access, fs, input.name ?? "?");
 		} else status("No answer on those ports. Is it the Deluge, and is its firmware recent enough (community 1.2 or later)?", true);
 	};
 }
@@ -506,8 +505,14 @@ function phaseMeter() {
 // The live status region gets one line per phase; the running numbers go to #progress-detail, which isn't announced.
 const detail = (text: string) => ($("progress-detail").textContent = text);
 
+// Each check takes a number, and reset() (opening something else) moves it on too: a check that finds it moved on when
+// its analysis comes back drops its result, so what was opened or checked since wins.
+let checkRun = 0;
+
 async function checkSong(songPath: string): Promise<void> {
 	const pkg = opened();
+	const run = ++checkRun;
+	const stale = () => run !== checkRun;
 	originalsReplaced = false;
 	$("replace-song").checked = $("replace-samples").checked = false; // a choice for one song only
 	$("replace-options").open = false;
@@ -517,16 +522,16 @@ async function checkSong(songPath: string): Promise<void> {
 	$("step-report").hidden = $("step-apply").hidden = true;
 	let phase: Extract<AnalyzeProgress, { file: string }> | null = null;
 	const meter = phaseMeter();
-	const stopBytes = pkg.onBytes?.((stats) => phase && showPhase(stats));
+	const stopBytes = pkg.onBytes?.((stats) => phase && !stale() && showPhase(stats));
 	const showPhase = (stats: TransferStats) => {
 		const p = phase;
 		if (!p) return;
 		detail(`${p.done + 1} of ${p.total} (${base(p.file)}): ${transferText(Math.min(meter.since(stats.bytes), p.bytesTotal), p.bytesTotal, meter.rate(stats.bytes))}`);
 	};
-	let analysis: Analysis;
 	try {
-		analysis = await analyze(pkg, songPath, {
+		const analysis = await analyze(pkg, songPath, {
 			onProgress: (p) => {
+				if (stale()) return;
 				progress($("progress"), p.file ? p : null);
 				if (!p.file) return (phase = null);
 				if (pkg.device) {
@@ -539,8 +544,11 @@ async function checkSong(songPath: string): Promise<void> {
 				} else detail(`${p.done + 1} of ${p.total} (${base(p.file)})`);
 			},
 		});
+		if (stale()) return; // something else was opened, or another song checked, meanwhile
+		session = checkSession(pkg, analysis, { reserved: usedSongs });
 	} catch (e) {
 		console.error(e);
+		if (stale()) return;
 		progress($("progress"), null);
 		detail("");
 		status(`Couldn't check ${songTitle(songPath)}: ${messageOf(e)}`, true);
@@ -548,7 +556,6 @@ async function checkSong(songPath: string): Promise<void> {
 	} finally {
 		stopBytes?.();
 	}
-	session = checkSession(pkg, analysis, { reserved: usedSongs });
 	results = { zip: null, writes: [] };
 	$("apply-status").textContent = "";
 	detail("");
@@ -654,17 +661,20 @@ function renderAdvice(): void {
 	$("advice-intro").textContent = groups.some((g) => !g.solved)
 		? "Change these in the song on the Deluge. Heaviest first: open one to see what to do."
 		: "Nothing left to change: the ticked fixes take care of it.";
-	// the only fix a finding names as `solvedBy` so far is the 44.1 kHz one (A-clip-stretch)
-	const solvedTag = () => h("span", { class: "tag saves" }, "taken care of by the ticked 44.1 kHz fix");
-	const caseItem = ({ finding: f, solved, stillStereo }: AdviceItem) =>
+	// the ticked fix that takes care of it, by its title (rules.ts solvedBy, report.ts solvedByFix)
+	const solvedTag = (fixes: (string | null)[]) => {
+		const titles = [...new Set(fixes)];
+		return h("span", { class: "tag saves" }, titles.length === 1 ? `taken care of by the ticked “${titles[0]}” fix` : "taken care of by the ticked fixes");
+	};
+	const caseItem = ({ finding: f, solvedByFix, stillStereo }: AdviceItem) =>
 		h(
 			"li",
-			{ class: solved ? "solved" : null },
+			{ class: solvedByFix ? "solved" : null },
 			h("span", { class: "subject" }, f.subject),
 			f.detail ? h("span", { class: "muted" }, `: ${f.detail}`) : null,
 			voicesOf(f) ? h("span", { class: "muted" }, ` · ${voicesOf(f)}`) : null,
 			stillStereo ? h("span", { class: "muted" }, " (stereo sample: twice the work again, see the stereo fixes above)") : null,
-			solved ? [" ", solvedTag()] : null,
+			solvedByFix ? [" ", solvedTag([solvedByFix])] : null,
 		);
 	const names = (cases: AdviceItem[]) => {
 		const a = [...new Set(cases.map((i) => i.finding.subject))];
@@ -687,7 +697,7 @@ function renderAdvice(): void {
 						{},
 						h("span", { class: "name" }, g.title),
 						cases.length > 1 ? h("span", { class: "count" }, ` (${cases.length})`) : null,
-						allSolved ? [" ", solvedTag()] : h("span", { class: "gist" }, cases.length ? ` — ${names(cases)}` : ` — ${g.gist}`),
+						allSolved ? [" ", solvedTag(g.items.map((i) => i.solvedByFix))] : h("span", { class: "gist" }, cases.length ? ` — ${names(cases)}` : ` — ${g.gist}`),
 					),
 					allSolved
 						? null
@@ -703,7 +713,7 @@ function renderAdvice(): void {
 												: null,
 										)
 									: null,
-								g.silent ? h("p", { class: "muted" }, `Left out: ${plural(g.silent, "sound")} no clip plays (no notes, or only in muted rows).`) : null,
+								g.silent ? h("p", { class: "muted" }, `Left out: ${plural(g.silent, "sound")} that no clip plays (no notes, or only in muted rows).`) : null,
 								learnMore(g.learnMore),
 							],
 				);
@@ -1393,6 +1403,7 @@ $("write-device").addEventListener("click", async () => {
 const detailApply = (text: string) => ($("apply-detail").textContent = text);
 
 function reset(): void {
+	checkRun++; // a check still running drops its result
 	originalsReplaced = false;
 	$("replace-song").checked = $("replace-samples").checked = false;
 	$("replace-options").open = false;

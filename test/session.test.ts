@@ -189,3 +189,14 @@ test("a missing sample says where it's missing from: the card, over USB", async 
 	assert.equal(b.onCard, true);
 	assert.match(must(checkSession(card, b).findings.find((f) => f.rule === "E-missing")).message, /isn't on the card/);
 });
+
+test("a song without a tempo still leaves out the sounds no clip plays", async () => {
+	const song = '<song><instruments><sound name="PAD"><osc1 type="saw"/><unison num="4"/></sound><sound name="LEAD"><osc1 type="saw"/></sound></instruments></song>';
+	const s = await open({ "SONGS/N.XML": song });
+	assert.equal(s.analysis.scan.samplesPerTick, null);
+	assert.deepEqual(
+		s.findings.filter((f) => f.kind === "advice").map((f) => f.rule),
+		["A-unison"],
+	);
+	assert.deepEqual(s.summary().advice, [], "no card: the page says nothing stands out, not “Change these” over an empty list");
+});

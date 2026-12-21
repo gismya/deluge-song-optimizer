@@ -202,6 +202,8 @@ export interface Sound {
 	oscTypes: string[];
 	unison: number;
 	unisonSpread: number;
+	/** The noise oscillator is up (any value above 0, automation included). */
+	noise: boolean;
 	arp: boolean;
 	arpNotes: { ratchets: boolean; chords: boolean };
 	delay: DelayState;
@@ -369,9 +371,12 @@ export type AnalyzeProgress =
 
 // ---- what a sound does in the song (load.ts) ----
 
-/** What keeps a sound's voices going after its note, and whether it's long enough to pile voices up. */
+/**
+ * What keeps a sound's voices going after its note, and whether it's long enough to pile voices up: the release after
+ * a note-off, the decay (SUSTAIN 0: note-offs are ignored), or the sample (a one-shot plays to its end).
+ */
 export interface Tail {
-	kind: "release" | "decay" | "none";
+	kind: "release" | "decay" | "sample";
 	long: boolean;
 }
 
@@ -528,17 +533,21 @@ interface RuleBase<K extends RuleKind> {
 
 export interface ErrorRule extends RuleBase<"error"> {
 	ticked?: never;
+	mono?: never;
 	heavy?: never;
 }
 
 export interface FixRule extends RuleBase<"fix"> {
 	/** Whether its box starts ticked. */
 	ticked: boolean;
+	/** It makes a stereo file mono, so a sound playing the file no longer does twice the work (report.ts stillStereo). */
+	mono?: true;
 	heavy?: never;
 }
 
 export interface AdviceRule extends RuleBase<"advice"> {
 	ticked?: never;
+	mono?: never;
 	/** Heavy enough that voice priority matters (A-priority reacts to it). */
 	heavy?: boolean;
 }
@@ -550,8 +559,8 @@ export type Rule = ErrorRule | FixRule | AdviceRule;
 
 export interface AdviceItem {
 	finding: AdviceFinding;
-	/** Its solvedBy fix is ticked for its file. */
-	solved: boolean;
+	/** The title of its solvedBy fix when that's ticked for its file (it takes care of it), else null. */
+	solvedByFix: string | null;
 	/** A stereo file it plays has no ticked mono fix. */
 	stillStereo: boolean;
 }

@@ -10,7 +10,8 @@
 //   `learnMore` {label, url}: a Deluge Community docs page that tells more than the card does (menu paths, the
 //   settings around it, an alternative), not one that only restates it.
 //   help.html lists every rule from these: `gist` is its one line (a dozen words), `when` says in plain words what makes
-//   it fire, `ticked` (fixes) whether its box starts ticked.
+//   it fire, `ticked` (fixes) whether its box starts ticked. `mono` (fixes): it makes a stereo file mono, so a sound
+//   that plays it stops doing twice the work (report.ts).
 //   A finding: {message, file?, label?, saves?: ["CPU","RAM","SD"], changesSound?: string|false, restores?, defaultOn?,
 //   apply?(op), sound?, solvedBy?}
 //   `sound`: the index of the sound an advice finding is about (analysis.sounds, soundRecords). The page leaves a
@@ -154,6 +155,7 @@ export const RULES: Rule[] = [
 	{
 		id: "F-mono-safe",
 		kind: "fix",
+		mono: true,
 		title: "Stereo to mono",
 		when: "A stereo sample whose left and right are identical, or differ by less than -60 dB.",
 		gist: "stereo with the same sound on both sides does twice the work.",
@@ -180,6 +182,7 @@ export const RULES: Rule[] = [
 	{
 		id: "F-mono-side",
 		kind: "fix",
+		mono: true,
 		title: "Stereo with one silent channel to mono",
 		when: "A stereo sample with one silent channel.",
 		gist: "a stereo sample with one silent side does twice the work.",
@@ -206,6 +209,7 @@ export const RULES: Rule[] = [
 	{
 		id: "F-mono-stereo",
 		kind: "fix",
+		mono: true,
 		title: "Mix stereo down to mono",
 		when: "Any other stereo sample.",
 		gist: "half the cost, but the sound loses its width.",
@@ -365,31 +369,32 @@ export const RULES: Rule[] = [
 		kind: "advice",
 		heavy: true,
 		title: "Voices piling up",
-		when: "A sound on POLYPHONY poly with the arpeggiator on or a long release (or, with SUSTAIN at 0, a long decay), and MAX VOICES above 4.",
+		when: "A sound on POLYPHONY poly with the arpeggiator on, a long release, a long decay with SUSTAIN at 0, or a long one-shot sample (REPEAT ONCE, which plays to its end), and MAX VOICES above 4.",
 		gist: "long notes or the arpeggiator stack up voices.",
-		why: "Notes keep sounding and stack up. Set POLYPHONY to AUTO, shorten the release (the decay, with SUSTAIN at 0), or lower MAX VOICES: past it, the oldest note fades out.",
-		cite: "processing/sound/sound.cpp:1612-1644 (non-POLY releases older voices); sound.cpp:4909-4915 (maxVoices, default 8, sound.h:121); gui/menu_item/voice/polyphony.h (1-16 or OFF = 127, POLY only)",
+		why: "Notes keep sounding and stack up. Set POLYPHONY to AUTO, shorten the release (the decay, with SUSTAIN at 0; a one-shot sample plays to its end, so move its END in or set REPEAT to CUT), or lower MAX VOICES: past it, the oldest note fades out.",
+		cite: "processing/sound/sound.cpp:1612-1644 (non-POLY releases older voices); sound.cpp:1926-1960 (allowNoteTails: no note-offs for one-shot samples or SUSTAIN 0); model/voice/voice.cpp:581; sound.cpp:4909-4915 (maxVoices, default 8, sound.h:121); gui/menu_item/voice/polyphony.h (1-16 or OFF = 127, POLY only)",
 		learnMore: {"label": "Polyphony and maximum voices", "url": "https://delugecommunity.com/guidebook/07-synthesizers/09-deluge-voices/#setting-the-synth-polyphony"},
 		detect(a) {
-			// the tail that keeps its voices going, if it's long: "release" or "decay"
+			// the tail that keeps its voices going, if it's long (load.ts tailOf)
 			const longTail = (s: Sound) => {
 				const t = soundRecords(a)[a.sounds.indexOf(s)].tail;
 				return t.long ? t.kind : null;
 			};
+			const name = { release: "release", decay: "decay", sample: "one-shot sample" } as const;
+			const shorter = { release: "a shorter release", decay: "a shorter decay", sample: "a shorter sample (its END moved in) or REPEAT CUT" } as const;
 			return a.sounds
 				.filter((s) => s.polyphonic === "poly" && (s.arp || longTail(s)) && !(s.maxVoices != null && s.maxVoices <= 4))
 				.map((s) => {
 					const max = s.maxVoices ?? 8;
 					const cap = max > 16 ? "Max Voices off" : `Max Voices ${max}`;
 					const tail = longTail(s);
-					const why = [s.arp && "arpeggiator on", tail && `long ${tail}`].filter(Boolean);
+					const why = [s.arp && "arpeggiator on", tail && `long ${name[tail]}`].filter(Boolean);
+					const what = [s.arp && "the arpeggiator on", tail && `a long ${name[tail]}${tail === "sample" ? ", which plays to its end whatever the note's length" : ""}`];
 					return {
 						subject: s.name,
 						sound: a.sounds.indexOf(s),
 						detail: [...why, cap].join(", "),
-						message: `${s.name}: POLYPHONY is poly, with ${[s.arp && "the arpeggiator on", tail && `a long ${tail}`]
-							.filter(Boolean)
-							.join(" and ")}, so voices stack up (${cap}). AUTO, a shorter ${tail || "release"} or a lower MAX VOICES keeps the count down.`,
+						message: `${s.name}: POLYPHONY is poly, with ${what.filter(Boolean).join(" and ")}, so voices stack up (${cap}). AUTO, ${shorter[tail ?? "release"]} or a lower MAX VOICES keeps the count down.`,
 					};
 				});
 		},

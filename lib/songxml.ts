@@ -480,6 +480,8 @@ function soundInfo(s: XmlNode, index: number, clips: SoundClip[] = []): Sound {
 		oscTypes,
 		unison: unison ? parseInt(field(unison, "num")?.value || "1", 10) : 1,
 		unisonSpread: unison ? paramValue(field(unison, "spread")?.value) || 0 : 0,
+		// the noise allows note tails and keeps a voice going past its samples (sound.cpp:1936-1945, voice.cpp:1686-1708)
+		noise: above(paramRoots, "noiseVolume"),
 		arp,
 		// The arpeggiator's extra notes (modulation/arpeggiator.cpp:588-616, 1415-1440): RATCHETS split a step into 2, 4
 		// or 8 notes and CHORD POLYPHONY adds up to 3 notes to a step, each with its probability above 0. Chords aren't

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { runRules, RULES } from "../lib/rules.ts";
 import { parseXml } from "../lib/songxml.ts";
 import { parseAudio } from "../lib/audio.ts";
+import { soundRecords } from "../lib/load.ts";
+import { must } from "./helpers.ts";
 import type { AdviceFinding, Analysis, AnalysisFile, AudioClipInfo, AudioInfo, ClipInfo, Finding, ResolvedRef, Sound, XmlNode } from "../lib/types.ts";
 
 const node = (xml: string): XmlNode => parseXml(xml).roots[0];
@@ -17,6 +19,7 @@ const sound = (name: string, more: Partial<Sound> = {}): Sound => ({
 	kitName: null,
 	unison: 1,
 	unisonSpread: 0,
+	noise: false,
 	timeStretch: false,
 	polyphonic: "auto",
 	mode: "subtractive",
@@ -317,4 +320,69 @@ test("the rules table lists errors, then fixes, then advice heaviest first (the 
 		RULES.filter((r) => r.kind === "advice").map((r) => r.id),
 		["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-arp-notes", "A-pitch-moves", "A-delay", "A-dx7", "A-grain", "A-drive", "A-filters", "A-reverb", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"],
 	);
+});
+
+// A kit row on POLY playing an 8 s one-shot crash with its release at the middle: one 24-tick note per 96-tick clip.
+// A one-shot sample ignores note-offs and plays to its end, so each note's voice lasts the whole 8 s.
+function oneShotCrash(more: Partial<Sound> = {}) {
+	const spt = 22050 / 96; // 120 BPM: a 96-tick clip is half a second
+	const playing: ClipInfo[] = [{ section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] }];
+	const kit = node("<kit/>");
+	const crash = sound("CRASH", {
+		inKit: true,
+		kitNode: kit,
+		kitName: "808",
+		polyphonic: "poly",
+		oscTypes: ["sample"],
+		loopModes: ["1"],
+		release: 0,
+		env: { decay: null, sustain: null, release: 0 },
+		clips: playing,
+		...more,
+	});
+	const kick = sound("KICK", { inKit: true, kitNode: kit, kitName: "808", clips: playing });
+	const path = "SAMPLES/crash.wav";
+	return analysis([crash, kick], {
+		scan: { firmwareVersion: null, samplesPerTick: spt, refs: [], sounds: [crash, kick], audioClips: [] },
+		refs: [ref({ owner: "osc1", path, active: true, resolved: path, context: { kind: "sound", name: "CRASH", inKit: true, soundIndex: 0 } })],
+		files: new Map([[path, file(path, { container: "wav", rate: 44100, frames: 8 * 44100, channels: 1, bits: 16, dataOffset: 44, formatTag: 1 })]]),
+	});
+}
+
+test("voices piling up: a long one-shot sample on POLY plays each note to its end, so its voices stack up", () => {
+	const a = oneShotCrash();
+	const findings = runRules(a);
+	const poly = advice(findings, "A-poly");
+	assert.deepEqual(
+		poly.map((f) => [f.subject, f.detail]),
+		[["CRASH", "long one-shot sample, Max Voices 8"]],
+	);
+	assert.match(poly[0]?.message ?? "", /plays to its end/);
+	assert.equal(advice(findings, "A-priority").length, 1, "a heavy finding on a sound that plays");
+	const [crash] = soundRecords(a);
+	assert.deepEqual([crash?.avg, crash?.peak], [8, 8], "one voice per half second, each lasting 8 s, up to MAX VOICES");
+});
+
+test("voices piling up: a one-shot sample with the arpeggiator has tails, so its release counts", () => {
+	const findings = runRules(oneShotCrash({ arp: true }));
+	assert.deepEqual(
+		advice(findings, "A-poly").map((f) => f.detail),
+		["arpeggiator on, long release, Max Voices 8"],
+	);
+	const short = runRules(oneShotCrash({ arp: true, release: -2147483648, env: { decay: null, sustain: null, release: -2147483648 } }));
+	assert.deepEqual(advice(short, "A-poly").map((f) => f.detail), ["arpeggiator on, Max Voices 8"]);
+});
+
+test("voices piling up: a short one-shot sample doesn't pile up", () => {
+	const a = oneShotCrash();
+	const f = must(a.files.get("SAMPLES/crash.wav"));
+	const short = { ...a, files: new Map([[f.path, { ...f, info: { ...f.info, frames: 0.2 * 44100 } }]]) };
+	assert.deepEqual(advice(runRules(short), "A-poly"), []);
+});
+
+test("voice priority: many sounds, a heavy check about the song and no sound, is enough", () => {
+	const sounds = Array.from({ length: 51 }, (_, i) => sound(`S${i}`));
+	const findings = runRules(analysis(sounds));
+	assert.equal(advice(findings, "A-many-sounds").length, 1);
+	assert.equal(advice(findings, "A-priority").length, 1, "no sound plays, but A-many-sounds is about the song");
 });

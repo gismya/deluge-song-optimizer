@@ -1,11 +1,12 @@
 // How many voices each sound plays, estimated from the song's notes: the "how much" half of a finding's impact (the
 // other half is what one voice costs). It simulates each clip's loop with the firmware's voice rules:
 // - a voice lasts its note plus the release, or to the end of a one-shot sample, or to the end of the decay when
-//   sustain is 0 (modulation/envelope.cpp:62-66: sustain 0 switches the envelope off; note-offs are ignored then);
+//   sustain is 0 (modulation/envelope.cpp:62-66: sustain 0 switches the envelope off; note-offs are ignored then); a
+//   voice of samples only, without noise, also ends with its samples (voice.cpp:1257, 1686-1708);
 // - POLY overlaps voices up to MAX VOICES, stealing the oldest (sound.cpp:4909-4915);
 // - any other POLYPHONY cuts the releasing voices when a note starts (sound.cpp:1611-1643). MONO cuts them all, and
-//   so does a sound that can't have tails (sound.cpp:1926: one-shot samples, or no sustain); LEGATO glides a held
-//   voice instead of starting one.
+//   so does a sound that can't have tails (sound.cpp:1926-1960 allowNoteTails: no sustain, or one-shot samples in a
+//   subtractive sound without noise); LEGATO glides a held voice instead of starting one.
 // It can't see live play, the arpeggiator's extra notes, probability or which clips you launch together: sections
 // stand in for that, and a sound with the arpeggiator on is flagged.
 
@@ -17,18 +18,20 @@ import type { AnalysisFile, AudioClipInfo, AudioClipVoices, Envelope, ResolvedRe
 export interface VoiceSource {
 	scan: Pick<SongScan, "samplesPerTick">;
 	refs: readonly ResolvedRef[];
-	files: ReadonlyMap<string, Pick<AnalysisFile, "info">>;
+	files: ReadonlyMap<string, Pick<AnalysisFile, "info" | "wavetable">>;
 	sounds: readonly Sound[];
 	audioClips: readonly Pick<AudioClipInfo, "name" | "section">[];
 }
 
 /** What the voice model reads of a sound (a Sound is one); a missing field counts as unset. */
-export type SoundVoicing = Partial<Pick<Sound, "release" | "arp" | "oscTypes" | "loopModes" | "mode" | "polyphonic" | "maxVoices">> & {
+export type SoundVoicing = Partial<Pick<Sound, "release" | "arp" | "oscTypes" | "loopModes" | "mode" | "noise" | "polyphonic" | "maxVoices">> & {
 	env?: Partial<Envelope>;
 };
 
 const SR = 44100;
 const PARAM_MIN = -2147483648;
+/** A tail of half a second or more (in samples at 44.1 kHz) is long enough to pile voices up. */
+const LONG_TAIL = SR / 2;
 
 // util/lookuptables/lookuptables.cpp releaseRateTable64; lookupReleaseRate() in util/functions.cpp:1340.
 const RELEASE_RATE = [
@@ -81,33 +84,42 @@ function sampleLength(a: VoiceSource, soundIndex: number): number | null {
 	return longest;
 }
 
-// How a sound's oscillators play: whether they're all one-shot samples (REPEAT ONCE), which ignore note-offs and play
-// to their end (sound.cpp:1926, voice.cpp:581), and whether any is a waveform, wavetable or FM.
-function oscillators(sound: SoundVoicing): { synthOsc: boolean; modes: number[]; oneShot: boolean } {
+// How a sound's oscillators play:
+// - sampleBound: only samples sound (no waveform, wavetable or FM, and no noise), so the voice ends when its samples do
+//   (voice.cpp:1257, areAllUnisonPartsInactive 1686-1708);
+// - endsAtSample: those samples all stop at their end (REPEAT CUT or ONCE), so the sample's length bounds the voice;
+// - oneShot: note-offs are ignored and the samples play to their end: every sample REPEAT ONCE, in a subtractive sound
+//   without noise (sound.cpp:1936-1960 allowNoteTails; voice.cpp:581). The arpeggiator and SUSTAIN 0 are tailOf's.
+function oscillators(sound: SoundVoicing): { sampleBound: boolean; endsAtSample: boolean; oneShot: boolean } {
 	const types = sound.oscTypes?.length ? sound.oscTypes : ["sample"];
 	const sampleOscs = types.filter((t) => (t || "sample") === "sample");
 	const synthOsc = sound.mode === "fm" || types.some((t) => t && t !== "sample"); // waveforms and wavetables
 	const modes = (sound.loopModes || []).map((m) => (m == null ? 0 : parseInt(m, 10)));
-	const oneShot = sampleOscs.length > 0 && !synthOsc && modes.length > 0 && modes.every((m) => m === 1);
-	return { synthOsc, modes, oneShot };
+	const sampleBound = sampleOscs.length > 0 && !synthOsc && !sound.noise;
+	const endsAtSample = sampleBound && modes.every((m) => m === 0 || m === 1);
+	const oneShot = sampleBound && (sound.mode ?? "subtractive") === "subtractive" && modes.length > 0 && modes.every((m) => m === 1);
+	return { sampleBound, endsAtSample, oneShot };
 }
 
 /**
- * What keeps a sound's voices going after its note: {kind, long}.
+ * What keeps a sound's voices going after its note: {kind, long}. sampleLen: its longest sample in samples at 44.1 kHz
+ * (null: none).
  * - "decay": SUSTAIN 0 without the arpeggiator. The sound has no tails, so note-offs are ignored (voice.cpp:581) and
- *   the voice plays through its decay, whatever the release; then the envelope switches off (envelope.cpp:62-66).
- * - "none": one-shot samples, which ignore note-offs too and play to their end (sound.cpp:1926), so the release never
- *   runs.
+ *   the voice plays through its decay, whatever the release; then the envelope switches off (envelope.cpp:62-66). A
+ *   sample that stops at its end ends the voice first if it's shorter.
+ * - "sample": one-shot samples (oscillators), which ignore note-offs too and play to their end (sound.cpp:1926), so
+ *   the release never runs: the sample's length is the tail.
  * - "release": anything else, the arpeggiator included (it always has tails): the release runs from the note-off.
- * long: enough to pile voices up. A decay of half a second or more; a release knob at the middle or above, unless
- * SUSTAIN 0 and a decay under half a second switch the envelope off first.
+ * long: enough to pile voices up. A decay, or a one-shot sample, of half a second or more; a release knob at the
+ * middle or above, unless SUSTAIN 0 and a decay under half a second switch the envelope off first.
  */
-export function tailOf(sound: SoundVoicing): Tail {
+export function tailOf(sound: SoundVoicing, sampleLen: number | null): Tail {
 	const sustainZero = sound.env?.sustain === PARAM_MIN;
 	const decay = decaySamples(sound.env?.decay);
-	if (sustainZero && !sound.arp) return { kind: "decay", long: decay >= 22050 };
-	if (!sound.arp && oscillators(sound).oneShot) return { kind: "none", long: false };
-	return { kind: "release", long: (sound.env?.release ?? sound.release ?? -1) >= 0 && !(sustainZero && decay < 22050) };
+	const { endsAtSample, oneShot } = oscillators(sound);
+	if (sustainZero && !sound.arp) return { kind: "decay", long: (endsAtSample && sampleLen != null ? Math.min(sampleLen, decay) : decay) >= LONG_TAIL };
+	if (!sound.arp && oneShot) return { kind: "sample", long: sampleLen != null && sampleLen >= LONG_TAIL };
+	return { kind: "release", long: (sound.env?.release ?? sound.release ?? -1) >= 0 && !(sustainZero && decay < LONG_TAIL) };
 }
 
 /** How a sound's voices start and end: {duration(noteSamples) -> samples, rule, cap}. */
@@ -115,21 +127,18 @@ export function voiceModel(sound: SoundVoicing, sampleLen: number | null): Voice
 	const release = releaseSamples(sound.env?.release ?? sound.release);
 	const sustainZero = sound.env?.sustain === PARAM_MIN;
 	const decay = decaySamples(sound.env?.decay);
-	const { synthOsc, modes, oneShot } = oscillators(sound);
-	const tail = tailOf(sound);
+	const { sampleBound, endsAtSample } = oscillators(sound);
+	const tail = tailOf(sound, sampleLen);
 	const duration = (note: number): number => {
 		let d: number;
-		if (synthOsc || sampleLen == null) d = note + release;
-		else if (oneShot) d = sampleLen;
-		else if (modes.every((m) => m === 0)) d = Math.min(note + release, sampleLen);
+		if (!sampleBound || sampleLen == null) d = note + release;
+		else if (tail.kind === "sample") d = sampleLen;
+		else if (endsAtSample) d = Math.min(note + release, sampleLen);
 		else d = note + release; // looping or stretched samples play as long as the note
 		if (!sustainZero) return d;
 		// The decay tail: note-offs are ignored, so the voice plays through its decay whatever the note length (or to the
 		// sample's end, if it ends first). With the arpeggiator a note-off starts the release, and the decay still ends it.
-		if (tail.kind === "decay") {
-			const sampleEnds = !synthOsc && sampleLen != null && modes.every((m) => m === 0 || m === 1);
-			return sampleEnds ? Math.min(sampleLen, decay) : decay;
-		}
+		if (tail.kind === "decay") return endsAtSample && sampleLen != null ? Math.min(sampleLen, decay) : decay;
 		return decay <= note ? Math.min(d, decay) : d;
 	};
 	const poly = sound.polyphonic === "poly";
@@ -193,10 +202,18 @@ export function simulate(notes: readonly Note[], loop: number, model: VoiceModel
 	return { avg: area / loop, peak };
 }
 
-/** The resolved stereo files a sound's oscillators play, by path, matched by the sound's index (names repeat). */
+/**
+ * The resolved stereo files a sound's oscillators play, by path, matched by the sound's index (names repeat). Not a
+ * wavetable: a wavetable oscillator renders mono (only a sample oscillator renders stereo, voice.cpp:2023-2028), and no
+ * stereo fix touches a wavetable file (rules.ts convertible).
+ */
 function stereoFiles(a: VoiceSource, soundIndex: number): string[] {
 	const out = new Set<string>();
-	for (const r of a.refs) if (soundOf(r) === soundIndex && r.resolved && a.files.get(r.resolved)?.info?.channels === 2) out.add(r.resolved);
+	for (const r of a.refs) {
+		if (soundOf(r) !== soundIndex || !r.resolved || r.wavetable) continue;
+		const f = a.files.get(r.resolved);
+		if (f?.info.channels === 2 && !f.wavetable) out.add(r.resolved);
+	}
 	return [...out];
 }
 
@@ -217,7 +234,38 @@ function work(a: VoiceSource): Worked {
 	return w;
 }
 
+// The records without the voice simulation: what plays, its tail and its stereo files, avg and peak null.
+function plainRecords(a: VoiceSource): SoundRecord[] {
+	return a.sounds.map((sound, index): SoundRecord => {
+		const sampleLen = sampleLength(a, index);
+		return {
+			index,
+			name: sound.name,
+			plays: playsNotes(sound),
+			hasNotes: (sound.clips || []).some((c) => c.rows.some((r) => r.notes.length)),
+			tail: tailOf(sound, sampleLen),
+			avg: null,
+			peak: null,
+			arp: sound.arp,
+			stereoFiles: stereoFiles(a, index),
+			model: voiceModel(sound, sampleLen),
+		};
+	});
+}
+
+// The rules read the records, so a voice simulation that fails mustn't take the findings with it: the records then go
+// without voice counts, and the estimate without sections (as for a song with no tempo).
 function estimate(a: VoiceSource): Worked {
+	const records = plainRecords(a);
+	try {
+		return simulateAll(a, records);
+	} catch (e) {
+		console.warn("The voice estimate failed, so the page shows no voice counts:", e);
+		return { sounds: records, audio: [], sections: null };
+	}
+}
+
+function simulateAll(a: VoiceSource, records: SoundRecord[]): Worked {
 	const spt = a.scan?.samplesPerTick;
 	const sections = new Map<number, Section>();
 	const addTo = (section: number, key: number | string, name: string, avg: number, peak: number) => {
@@ -231,19 +279,8 @@ function estimate(a: VoiceSource): Worked {
 		s.sounds.set(key, { name, avg, peak });
 	};
 	const sounds = a.sounds.map((sound, index): SoundRecord => {
-		const model = voiceModel(sound, sampleLength(a, index));
-		const record: SoundRecord = {
-			index,
-			name: sound.name,
-			plays: playsNotes(sound),
-			hasNotes: (sound.clips || []).some((c) => c.rows.some((r) => r.notes.length)),
-			tail: tailOf(sound),
-			avg: null,
-			peak: null,
-			arp: sound.arp,
-			stereoFiles: stereoFiles(a, index),
-			model,
-		};
+		const record = records[index];
+		const model = record.model;
 		if (!spt) return record;
 		let best = { avg: 0, peak: 0 };
 		for (const clip of sound.clips || []) {
@@ -284,8 +321,8 @@ function estimate(a: VoiceSource): Worked {
  *   costs no voices.
  * - hasNotes: some row has notes, muted rows too: a muted row's notes play again when it's unmuted, so only a row
  *   without notes is removable.
- * - tail: {kind: "release" | "decay" | "none", long} (tailOf).
- * - avg, peak: its voices over its busiest clip; null when the song has no tempo.
+ * - tail: {kind: "release" | "decay" | "sample", long} (tailOf).
+ * - avg, peak: its voices over its busiest clip; null when the song has no tempo (or the simulation failed).
  * - stereoFiles: the stereo files it plays, by path.
  * - model: its voiceModel.
  */

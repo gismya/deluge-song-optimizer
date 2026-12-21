@@ -2,23 +2,30 @@
 // the song and the ticked fixes. The page only renders what this returns.
 
 import { RULES, leftOut } from "./rules.ts";
-import type { AdviceGroup, Finding, FixFinding, SoundRecord } from "./types.ts";
-
-const rank = new Map(RULES.map((r, i) => [r.id, i]));
+import type { AdviceGroup, Finding, FixFinding, Rule, SoundRecord } from "./types.ts";
 
 /**
- * adviceGroups(findings, records, selected) -> [{rule, title, gist, why, learnMore, items, silent, solved}]
- * findings: runRules(analysis). records: soundRecords(analysis). selected: the ticked fix ids, implied ones included.
+ * adviceGroups(findings, records, selected, rules) -> [{rule, title, gist, why, learnMore, items, silent, solved}]
+ * findings: runRules(analysis, {rules}). records: soundRecords(analysis). selected: the ticked fix ids, implied ones
+ * included. rules: the table the findings came from (RULES).
  * - One group per advice rule, in the rules table's order (heaviest first); a group whose every item is solved goes
  *   last.
- * - items: [{finding, solved, stillStereo}]. `solved`: its `solvedBy` fix is ticked for its file. `stillStereo`: a
- *   stereo file it plays (finding.stereoFiles) has no ticked mono fix, so the sound still does twice the work.
+ * - items: [{finding, solvedByFix, stillStereo}]. `solvedByFix`: the title of its `solvedBy` fix when that's ticked for
+ *   its file, else null. `stillStereo`: a stereo file it plays (finding.stereoFiles) has no ticked `mono` fix, so the
+ *   sound still does twice the work.
  * - silent: how many of its findings are about a sound no clip plays (rules.ts leftOut). They're left out of items, and
  *   a group left with no items goes.
  */
-export function adviceGroups(findings: readonly Finding[], records: readonly Pick<SoundRecord, "plays">[], selected: ReadonlySet<string>): AdviceGroup[] {
+export function adviceGroups(
+	findings: readonly Finding[],
+	records: readonly Pick<SoundRecord, "plays">[],
+	selected: ReadonlySet<string>,
+	rules: readonly Rule[] = RULES,
+): AdviceGroup[] {
+	const rank = new Map(rules.map((r, i) => [r.id, i]));
+	const mono = new Set(rules.filter((r) => r.mono).map((r) => r.id));
 	const fixes = findings.filter((f): f is FixFinding => f.kind === "fix");
-	const ticked = (file: string | undefined, rule: (id: string) => boolean) => fixes.some((x) => x.file === file && rule(x.rule) && selected.has(x.id));
+	const tickedFix = (file: string | undefined, rule: (id: string) => boolean) => fixes.find((x) => x.file === file && rule(x.rule) && selected.has(x.id));
 	const groups = new Map<string, AdviceGroup>();
 	for (const f of findings) {
 		if (f.kind !== "advice") continue;
@@ -31,12 +38,12 @@ export function adviceGroups(findings: readonly Finding[], records: readonly Pic
 		else
 			g.items.push({
 				finding: f,
-				solved: !!f.solvedBy && ticked(f.file, (r) => r === f.solvedBy),
-				stillStereo: !!f.stereoFiles?.some((p) => !ticked(p, (r) => r.startsWith("F-mono"))),
+				solvedByFix: (f.solvedBy && tickedFix(f.file, (r) => r === f.solvedBy)?.title) || null,
+				stillStereo: !!f.stereoFiles?.some((p) => !tickedFix(p, (r) => mono.has(r))),
 			});
 	}
 	const out = [...groups.values()].filter((g) => g.items.length);
-	for (const g of out) g.solved = g.items.every((i) => i.solved);
-	const at = (g: AdviceGroup) => (g.solved ? RULES.length : 0) + (rank.get(g.rule) ?? RULES.length);
+	for (const g of out) g.solved = g.items.every((i) => i.solvedByFix !== null);
+	const at = (g: AdviceGroup) => (g.solved ? rules.length : 0) + (rank.get(g.rule) ?? rules.length);
 	return out.sort((x, y) => at(x) - at(y));
 }

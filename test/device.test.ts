@@ -13,7 +13,8 @@ import { writePlan, writeToDevice } from "../lib/writeback.ts";
 import { scanSong } from "../lib/songxml.ts";
 import { buildTestPackage } from "../tools/make_test_package.ts";
 import { FakeDeluge } from "./fake_deluge.ts";
-import { latin1, must } from "./helpers.ts";
+import { latin1, must, makeWav, chunk, smplBody, stereoNoise } from "./helpers.ts";
+import { checkSession } from "../lib/session.ts";
 import type { Finding, WriteFailure } from "../lib/types.ts";
 
 const SONG = "SONGS/KITSONG.XML";
@@ -193,5 +194,23 @@ test("experimental: replace the original song and samples (WAVs keep their names
 	// the replaced song points at the replaced samples under their own names
 	const scan = scanSong(latin1(after[SONG]));
 	for (const r of scan.refs.filter((x) => x.active && x.path)) assert.ok(r.path in after, `${r.path} on the card`);
+	fs.close();
+});
+
+test("over USB, a stereo file read whole for its channels keeps what the whole read found (a smpl chunk after the data)", async () => {
+	const wav = makeWav({ frames: stereoNoise(7, 3000), rate: 48000, after: [chunk("smpl", smplBody({ rate: 48000, loops: [[100, 2000]] }))] });
+	assert.ok(wav.length > HEAD_BYTES, "the header read doesn't reach the chunk after the data");
+	const song = '<song><instruments><sound name="W"><osc1 type="sample" fileName="SAMPLES/W.WAV"><zone startSamplePos="0" endSamplePos="3000" /></osc1></sound></instruments></song>';
+	const dev = new FakeDeluge({ "SONGS/W.XML": ascii(song), "SAMPLES/W.WAV": wav });
+	const fs = new SysexFs(dev.transport(), { timeoutMs: 200 });
+	const pkg = await packageFromDevice(fs);
+	const a = await analyze(pkg, "SONGS/W.XML");
+	const f = must(a.files.get("SAMPLES/W.WAV"));
+	assert.ok(f.stereo, "read whole for its channels");
+	assert.ok(f.info.smpl, "the smpl chunk after the data");
+	const s = checkSession(pkg, a);
+	const out = await s.build({ includeUnchanged: false });
+	const conv = must(out.entries.find((e) => e.kind === "converted"));
+	assert.equal(s.sizeOf("SAMPLES/W.WAV"), conv.data.length);
 	fs.close();
 });

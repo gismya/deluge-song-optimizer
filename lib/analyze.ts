@@ -148,8 +148,16 @@ export async function analyze(
 		const f = needAudio[i];
 		onProgress({ phase: "audio", done: i, total: needAudio.length, file: f.path, bytesTotal });
 		const bytes = await entryAt(pkg, f.path).read();
-		const [l, r] = decodeAudio(bytes, parseAudio(bytes));
-		f.stereo = classifyStereo(l, r);
+		// Read whole now, so keep what the whole file says: the header read can't see a chunk after the data (a smpl or
+		// inst chunk, which the converted file keeps, or a wavetable's clm).
+		f.info = parseAudio(bytes);
+		f.problems = loadProblems(f.info);
+		f.decodable = decodable(f.info);
+		if (f.info.clm) f.wavetable = true;
+		if (f.decodable && f.info.channels === 2 && !f.wavetable) {
+			const [l, r] = decodeAudio(bytes, f.info);
+			f.stereo = classifyStereo(l, r);
+		}
 		await yieldEvery();
 	}
 	onProgress({ done: files.size, total: files.size, file: null });

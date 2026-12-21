@@ -146,7 +146,11 @@ What a sound does in the song has one answer, its record: `soundRecords(analysis
 
 - `plays`: a clip plays a note of it. A muted row plays nothing (`model/note/note_row.cpp:2153`).
 - `hasNotes`: some row has notes, muted rows too. Only a row without notes can go without losing anything.
-- `tail`: what keeps its voices going after a note, `{kind: "release" | "decay" | "none", long}`.
+- `tail`: what keeps its voices going after a note, `{kind: "release" | "decay" | "sample", long}`: the release after
+  the note-off; the decay with SUSTAIN at 0, which ignores note-offs (or the sample's end, if a sample that stops there
+  is shorter); or the sample, for one-shot samples (REPEAT ONCE in a subtractive sound without noise and without the
+  arpeggiator), which ignore note-offs and play to their end (`allowNoteTails`, `sound.cpp:1926-1960`). `long`: half a
+  second or more (a release knob at the middle or above).
 - `avg`, `peak`: its voices over its busiest clip (`null` without a tempo).
 - `stereoFiles`: the stereo files it plays. Match files to a sound by its index, not its name: names repeat across
   kits.
