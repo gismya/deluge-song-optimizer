@@ -68,9 +68,9 @@ test("end to end on the fake card: analyze -> optimize -> write back; the card g
 	const a = await analyze(pkg, SONG);
 
 	// other songs on the card that use a sample this song converts
-	a.otherUsers = await otherSongUsers(pkg, a);
-	assert.deepEqual([...a.otherUsers.keys()], ["SAMPLES/MONOTEST/KICK.WAV"]);
-	const findings = runRules(a);
+	const otherUsers = await otherSongUsers(pkg, a);
+	assert.deepEqual([...otherUsers.keys()], ["SAMPLES/MONOTEST/KICK.WAV"]);
+	const findings = runRules(a, { otherUsers });
 	const shared = findings.filter((f) => f.rule === "A-shared");
 	assert.equal(shared.length, 1);
 	assert.match(shared[0].message, /KICK\.WAV is also used by OTHER\./);

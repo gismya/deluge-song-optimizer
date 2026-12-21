@@ -3,10 +3,8 @@
 import { readZip, writeZip } from "./lib/zip.js";
 import { packageFromFiles, packageFromDevice } from "./lib/package.js";
 import { analyze, otherSongUsers } from "./lib/analyze.js";
-import { runRules } from "./lib/rules.js";
 import { estimateVoices, soundRecords } from "./lib/load.js";
-import { adviceGroups as groupAdvice } from "./lib/report.js";
-import { buildOptimized, optSongName } from "./lib/planner.js";
+import { checkSession } from "./lib/session.js";
 import { SysexFs } from "./lib/sysexfs.js";
 import { writePlan, writeToDevice, touchedFolders } from "./lib/writeback.js";
 
@@ -22,9 +20,8 @@ const AUDIO_RAM = 0x0fde0000 - 0x0c042f18;
 
 const $ = (id) => document.getElementById(id);
 let pkg = null;
-let analysis = null;
-let findings = [];
-let selected = new Set();
+// The song being checked: its analysis, findings and the choice of fixes (lib/session.js), or null.
+let session = null;
 let downloadUrl = null;
 
 function h(tag, props = {}, ...children) {
@@ -147,7 +144,12 @@ $("try-example").addEventListener("click", () =>
 		{ kind: "Opened", name: "the example song (made up, with generated samples)" },
 	),
 );
-for (const id of ["replace-song", "replace-samples"]) $(id).addEventListener("change", () => analysis && choiceChanged());
+for (const id of ["replace-song", "replace-samples"])
+	$(id).addEventListener("change", () => {
+		if (!session) return;
+		session.setReplace(replaceChoice());
+		choiceChanged();
+	});
 $("pick-zip-btn").addEventListener("click", () => $("pick-zip").click());
 $("pick-folder-btn").addEventListener("click", () => $("pick-folder").click());
 
@@ -194,8 +196,8 @@ drop.addEventListener("drop", (ev) => {
 
 $("song-go").addEventListener("click", () => checkSong($("song-select").value));
 $("song-select").addEventListener("change", () => {
-	$("song-go").classList.toggle("primary", $("song-select").value !== analysis?.songPath);
-	if (!analysis) return;
+	$("song-go").classList.toggle("primary", $("song-select").value !== session?.analysis.songPath);
+	if (!session) return;
 	$("step-report").hidden = $("step-apply").hidden = true;
 	status(`Press “Check this song” to check ${songTitle($("song-select").value)}.`);
 });
@@ -359,6 +361,7 @@ async function checkSong(songPath) {
 	originalsReplaced = false;
 	$("replace-song").checked = $("replace-samples").checked = false; // a choice for one song only
 	$("replace-options").open = false;
+	session?.setReplace(replaceChoice());
 	status(`Checking ${songTitle(songPath)}…`);
 	detail("");
 	$("step-report").hidden = $("step-apply").hidden = true;
@@ -369,6 +372,7 @@ async function checkSong(songPath) {
 		const p = phase;
 		detail(`${p.done + 1} of ${p.total} (${base(p.file)}): ${transferText(Math.min(meter.since(stats.bytes), p.bytesTotal), p.bytesTotal, meter.rate(stats.bytes))}`);
 	};
+	let analysis;
 	try {
 		analysis = await analyze(pkg, songPath, {
 			onProgress: (p) => {
@@ -393,10 +397,7 @@ async function checkSong(songPath) {
 	} finally {
 		stopBytes?.();
 	}
-	analysis.onCard = !!pkg.device;
-	findings = runRules(analysis);
-	selected = new Set(findings.filter((f) => f.kind === "fix" && f.defaultOn).map((f) => f.id));
-	syncImplied();
+	session = checkSession(pkg, analysis, { reserved: usedSongs });
 	results = { zip: null, writes: [] };
 	$("apply-status").textContent = "";
 	detail("");
@@ -411,41 +412,15 @@ async function checkSong(songPath) {
 	goTo("step-report");
 }
 
-const fixFindings = () => findings.filter((f) => f.kind === "fix");
-const tickedFor = (path) => fixFindings().filter((x) => x.file === path && selected.has(x.id));
-
-/** The current choice of fixes, to tell whether a result was made with it. */
 // After a write that replaced originals, what this page read is out of date: another version would convert files that
 // are converted already. Step 3 waits until the song is checked again (reset() clears this).
 let originalsReplaced = false;
 
 // The experimental "replace the originals" choice (step 3): off unless the musician ticks it, for each song checked.
 const replaceChoice = () => ({ replaceSong: $("replace-song").checked, replaceSamples: $("replace-samples").checked });
-const choiceKey = () => [...selected].sort().join("\n") + `\nreplace:${+$("replace-song").checked}${+$("replace-samples").checked}`;
-
-/** Roughly how big a file comes out with its ticked fixes (the planner's rules: convertFile in planner.js). */
-function estimateSize(f) {
-	const fixes = tickedFor(f.path);
-	if (!fixes.length) return f.size;
-	const i = f.info;
-	const op = {};
-	for (const x of fixes) x.apply(op);
-	const inBits = i.float ? 32 : i.bits;
-	const bits = op.bits ?? (inBits <= 16 ? 16 : 24);
-	const ch = op.mono && i.channels === 2 ? 1 : i.channels;
-	const rate = op.rate ?? i.rate;
-	return 128 + Math.round((i.frames * rate) / i.rate) * ch * (bits / 8);
-}
-
-// A format fix comes with any other fix on the same file: the converter always writes a standard WAV.
-const impliedFormat = (f) => f.rule === "F-format" && fixFindings().some((x) => x.file === f.file && x.rule !== "F-format" && selected.has(x.id));
-function syncImplied() {
-	for (const f of fixFindings()) if (impliedFormat(f)) selected.add(f.id);
-}
 
 /** Everything that depends on the choice of fixes, redrawn after a change. */
 function choiceChanged() {
-	syncImplied();
 	$("apply-status").textContent = "";
 	renderVerdict();
 	renderAdvice();
@@ -454,8 +429,8 @@ function choiceChanged() {
 }
 
 function renderReport() {
-	const errors = findings.filter((f) => f.kind === "error");
-	const fixes = fixFindings();
+	const errors = session.findings.filter((f) => f.kind === "error");
+	const fixes = session.fixes;
 	const sections = [h("div", { id: "verdict" })];
 	if (errors.length) sections.push(h("h3", {}, "Problems"), findingList(errors));
 	sections.push(h("h3", {}, "Make the samples lighter"));
@@ -475,7 +450,7 @@ function renderReport() {
 	if (pkg.device) sections.push(otherSongsOffer());
 	sections.push(h("h3", {}, "Settings to look at on the Deluge"));
 	sections.push(
-		adviceGroups().length
+		session.summary().advice.length
 			? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })]
 			: h("p", { class: "muted" }, "Nothing stands out."),
 	);
@@ -486,16 +461,15 @@ function renderReport() {
 	renderAdvice();
 }
 
-/** The advice cards, heaviest first (lib/report.js): what the ticked fixes take care of is solved and goes last. */
-const adviceGroups = () => groupAdvice(findings, soundRecords(analysis), selected);
-const openGroups = () => adviceGroups().filter((g) => !g.solved);
+/** The advice cards not taken care of by the ticked fixes, heaviest first (lib/report.js). */
+const openGroups = () => session.summary().advice.filter((g) => !g.solved);
 
 // What the analysis knows about a finding's sound (lib/load.js soundRecords), or null.
-const recordOf = (f) => (f.sound != null && soundRecords(analysis)[f.sound]) || null;
+const recordOf = (f) => (f.sound != null && soundRecords(session.analysis)[f.sound]) || null;
 
 // How many voices each sound plays, estimated from the song's notes (lib/load.js). It matched the Deluge's own count on
 // real songs; what one voice costs varies too much by sound to rank by it yet, so the page shows counts, not labels.
-const voices = () => (analysis ? estimateVoices(analysis) : null);
+const voices = () => (session ? estimateVoices(session.analysis) : null);
 const voiceCount = (v) => (v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
 function voicesOf(f) {
 	// a sound that doesn't play is left out of the cards (report.js); no count without a tempo or a voice
@@ -519,7 +493,8 @@ let adviceOpen = null;
 
 function renderAdvice() {
 	if (!$("advice")) return;
-	const groups = adviceGroups();
+	// one group per setting, heaviest first: what the ticked fixes take care of is solved and goes last
+	const groups = session.summary().advice;
 	adviceOpen ??= new Set(groups.filter((g) => !g.solved).slice(0, 2).map((g) => g.rule));
 	$("advice-intro").textContent = groups.some((g) => !g.solved)
 		? "Change these in the song on the Deluge. Heaviest first: open one to see what to do."
@@ -584,18 +559,6 @@ function renderAdvice() {
 	);
 }
 
-/** What's still wrong once the ticked fixes are applied. */
-function leftOver() {
-	const fixes = fixFindings();
-	const errors = findings.filter((f) => f.kind === "error");
-	const restoreFor = (file) => fixes.find((f) => f.restores && f.file === file);
-	return {
-		missing: errors.filter((f) => f.rule === "E-missing").length,
-		stuck: errors.filter((f) => f.rule === "E-unloadable" && !restoreFor(f.file)).length,
-		unticked: errors.filter((f) => f.rule === "E-unloadable" && restoreFor(f.file) && !selected.has(restoreFor(f.file).id)).length,
-	};
-}
-
 // The Deluge's own views measure the song while it plays; this page only reads the file. VOICE USAGE is in 1.3 and
 // later (gui/menu_item/cpu/voice_usage.h, #5005). HIGH CPU INDICATOR (#1765) came in 1.1, but release 1.2 took it out
 // of the DEFAULTS menu (d25572145e, on release/1.2 only; the 1.2 changelog calls it removed); 1.3 and main list it.
@@ -633,24 +596,19 @@ function measureOnDeluge() {
 }
 
 function renderVerdict() {
-	const files = [...analysis.files.values()];
-	const fixes = fixFindings();
-	const ticked = fixes.filter((f) => selected.has(f.id));
-	const restored = new Set(ticked.filter((f) => f.restores).map((f) => f.file));
-	const lighter = new Set(ticked.filter((f) => !f.restores && !restored.has(f.file)).map((f) => f.file));
-	const before = files.reduce((n, f) => n + f.size, 0);
-	const after = files.reduce((n, f) => n + estimateSize(f), 0);
-	const { missing, stuck, unticked } = leftOver();
+	const fixes = session.fixes;
+	const { ticked, restored, lighter, changesSound, before, after, left } = session.summary();
+	const { missing, stuck, unticked } = left;
 	const advice = openGroups().length;
-	const soundChanges = ticked.some((f) => f.changesSound);
+	const soundChanges = changesSound.length > 0;
 	const it = (n) => (n === 1 ? "it" : "them");
 
 	let headline;
-	if (restored.size)
-		headline = `${plural(restored.size, "sample")} won't play on the Deluge. The ticked fixes make ${it(restored.size)} play${
-			lighter.size ? ` and make ${plural(lighter.size, "other sample")} lighter` : ""
+	if (restored.length)
+		headline = `${plural(restored.length, "sample")} won't play on the Deluge. The ticked fixes make ${it(restored.length)} play${
+			lighter.length ? ` and make ${plural(lighter.length, "other sample")} lighter` : ""
 		}.`;
-	else if (lighter.size) headline = `The ticked fixes make ${plural(lighter.size, "sample")} lighter${soundChanges ? "" : " without changing the sound"}.`;
+	else if (lighter.length) headline = `The ticked fixes make ${plural(lighter.length, "sample")} lighter${soundChanges ? "" : " without changing the sound"}.`;
 	else if (fixes.some((f) => f.defaultOn)) headline = "No fixes are ticked.";
 	else if (missing || stuck) headline = "The samples that are here are in good shape, but some are missing or won't play.";
 	else headline = advice ? "The samples are in good shape. The settings below are where the weight is." : "The samples are in good shape.";
@@ -658,7 +616,7 @@ function renderVerdict() {
 	const bullets = [];
 	if (soundChanges)
 		bullets.push(
-			h("li", { class: "warn" }, `You ticked ${ticked.filter((f) => f.changesSound).length === 1 ? "a fix that changes" : "fixes that change"} the sound: ${joinAnd([...new Set(ticked.filter((f) => f.changesSound).map((f) => f.changesSound))])}.`),
+			h("li", { class: "warn" }, `You ticked ${ticked.filter((f) => f.changesSound).length === 1 ? "a fix that changes" : "fixes that change"} the sound: ${joinAnd(changesSound)}.`),
 		);
 	if (unticked) bullets.push(h("li", { class: "bad" }, `${plural(unticked, "sample")} won't play unless you tick “Re-save as a standard WAV” for ${it(unticked)}.`));
 	if (stuck) bullets.push(h("li", { class: "bad" }, `${plural(stuck, "sample")} won't play, and this page can't fix ${it(stuck)}: see Problems.`));
@@ -716,19 +674,19 @@ function fixGroups(fixes) {
 		if (!byFile.has(f.file)) byFile.set(f.file, []);
 		byFile.get(f.file).push(f);
 	}
-	const files = [...byFile.keys()].map((p) => analysis.files.get(p));
-	const gain = (f) => f.size - estimateSize(f);
+	const files = [...byFile.keys()].map((p) => session.analysis.files.get(p));
+	const gain = (f) => f.size - session.sizeOf(f.path);
 	files.sort((x, y) => byFile.get(y.path).some((f) => f.restores) - byFile.get(x.path).some((f) => f.restores) || gain(y) - gain(x));
 	return files.map((file) => {
 		const items = byFile.get(file.path).sort((x, y) => fixOrder(x) - fixOrder(y));
 		const meta = h("div", { class: "group-meta" });
 		const options = h("div", {});
 		const render = (focusId) => {
-			const est = estimateSize(file);
-			const ticked = new Set(items.filter((f) => selected.has(f.id)).flatMap((f) => f.saves));
+			const est = session.sizeOf(file.path);
+			const ticked = new Set(items.filter((f) => session.isTicked(f.id)).flatMap((f) => f.saves));
 			const saves = Object.keys(SAVES).filter((k) => ticked.has(k));
 			const users = [...file.users];
-			const sizeText = !tickedFor(file.path).length
+			const sizeText = !items.some((f) => session.isTicked(f.id))
 				? `${size(file.size)}, unchanged`
 				: Math.abs(est - file.size) < file.size * 0.02
 					? `${size(file.size)}, about the same size`
@@ -748,7 +706,7 @@ function fixGroups(fixes) {
 }
 
 function fixOption(f, rerender) {
-	const implied = impliedFormat(f);
+	const implied = session.isImplied(f);
 	const tags = [];
 	if (f.restores) tags.push(h("span", { class: "tag restores" }, "makes it play"));
 	if (f.changesSound) tags.push(h("span", { class: "tag sound" }, f.changesSound));
@@ -758,12 +716,10 @@ function fixOption(f, rerender) {
 		h("input", {
 			type: "checkbox",
 			"data-id": f.id,
-			checked: selected.has(f.id),
+			checked: session.isTicked(f.id),
 			disabled: implied,
 			onchange: (ev) => {
-				if (ev.target.checked) selected.add(f.id);
-				else selected.delete(f.id);
-				syncImplied();
+				session.tick(f.id, ev.target.checked);
 				rerender(f.id);
 				choiceChanged();
 			},
@@ -807,10 +763,10 @@ function findingList(items, extra = () => null, cls = () => "") {
 
 // Which other songs on the card use these samples: it reads each other song whole, so the page asks first.
 function otherSongsOffer() {
-	const others = pkg.songs.filter((s) => s !== analysis.songPath);
+	const others = pkg.songs.filter((s) => s !== session.analysis.songPath);
 	if (!others.length) return null;
-	if (analysis.otherUsers) {
-		const shared = findings.some((f) => f.rule === "A-shared");
+	if (session.otherUsers) {
+		const shared = session.findings.some((f) => f.rule === "A-shared");
 		return h(
 			"p",
 			{ class: "muted", id: "others-result", tabindex: "-1" },
@@ -834,15 +790,15 @@ function otherSongsOffer() {
 			type: "button",
 			onclick: async () => {
 				btn.disabled = true;
+				const s = session;
 				const start = pkg.stats.bytes;
 				const meter = phaseMeter();
 				meter.start(start);
 				const stop = pkg.onBytes((st) => (note.textContent = `Reading the other songs: ${transferText(st.bytes - start, bytes, meter.rate(st.bytes))}`));
 				try {
-					analysis.otherUsers = await otherSongUsers(pkg, analysis);
-					const keep = selected;
-					findings = runRules(analysis);
-					selected = new Set([...keep].filter((id) => findings.some((f) => f.id === id)));
+					const otherUsers = await otherSongUsers(pkg, s.analysis);
+					if (session !== s) return; // another song was checked meanwhile
+					s.setOtherUsers(otherUsers);
 					renderReport();
 					renderApply();
 					$("others-result")?.focus();
@@ -878,11 +834,11 @@ function describeFormat(info) {
 }
 
 function samplesDetails() {
-	const a = analysis;
+	const a = session.analysis;
 	const files = [...a.files.values()];
 	const sampleBytes = files.reduce((n, f) => n + f.size, 0);
 	const kitRows = a.sounds.filter((s) => s.inKit).length;
-	const missing = findings.filter((f) => f.rule === "E-missing").length;
+	const missing = session.findings.filter((f) => f.rule === "E-missing").length;
 	const stat = (label, value, ...more) => h("div", {}, h("dt", {}, label), h("dd", {}, value), ...more.map((m) => h("div", { class: "sub" }, m)));
 	const stats = h(
 		"dl",
@@ -903,14 +859,14 @@ function samplesDetails() {
 }
 
 function renderSampleTable() {
-	if ($("sample-table")) $("sample-table").replaceChildren(sampleTable([...analysis.files.values()]));
+	if ($("sample-table")) $("sample-table").replaceChildren(sampleTable([...session.analysis.files.values()]));
 }
 
 function sampleTable(files) {
 	const notesFor = (f) =>
-		findings
+		session.findings
 			.filter((x) => x.file === f.path && x.kind !== "advice")
-			.map((x) => (x.kind === "fix" && !selected.has(x.id) ? `${x.label ?? x.title} (not ticked)` : (x.label ?? x.title)));
+			.map((x) => (x.kind === "fix" && !session.isTicked(x.id) ? `${x.label ?? x.title} (not ticked)` : (x.label ?? x.title)));
 	const rows = files
 		.sort((x, y) => (x.path < y.path ? -1 : 1))
 		.map((f) => {
@@ -954,23 +910,16 @@ function sampleTable(files) {
 
 // What step 3 has made: the zip (one at a time) and every write, each with the choice of fixes it was made with.
 let results = { zip: null, writes: [] }; // zip: {key, song}; writes: [{key, song, files}]
-let usedSongs = new Set(); // lower-case song paths this session wrote or zipped, so the next name is really free
+let usedSongs = new Set(); // lower-case song paths written or zipped from this card, so the next name is really free
 let busy = false; // a zip is being built or a write is running: the fixes can't change meanwhile
 
 /** "zip" or "write" when the latest result matches the current choice of fixes. */
 function currentResult() {
-	if (!analysis) return null;
-	const k = choiceKey();
+	if (!session) return null;
+	const k = session.key();
 	if (pkg?.device && results.writes.at(-1)?.key === k) return "write";
 	if (results.zip?.key === k) return "zip";
 	return null;
-}
-
-/** The name the next optimized song gets (the planner's rule), as a title. */
-function nextSongTitle() {
-	if ($("replace-song").checked) return songTitle(analysis.songPath);
-	const taken = new Set([...pkg.paths.map((p) => p.toLowerCase()), ...usedSongs]);
-	return songTitle(optSongName(analysis.songPath, pkg.device ? taken : new Set()));
 }
 
 function setBusy(on) {
@@ -986,13 +935,13 @@ window.addEventListener("beforeunload", (ev) => {
 });
 
 function renderApply() {
-	if (!analysis) return;
-	const n = fixFindings().filter((f) => selected.has(f.id)).length;
-	const k = choiceKey();
+	if (!session) return;
+	const n = session.summary().ticked.length;
+	const k = session.key();
 	const lastWrite = results.writes.at(-1);
 	const writeCurrent = lastWrite?.key === k;
 	const zipCurrent = results.zip?.key === k;
-	const next = `“${nextSongTitle()}”`;
+	const next = `“${songTitle(session.songName())}”`;
 	const ticked = `${plural(n, "fix", "fixes")} ticked.`;
 	let note;
 	if (pkg.device)
@@ -1005,7 +954,7 @@ function renderApply() {
 		note = n
 			? `${ticked} You get a zip with a new song, ${next}, and the samples it uses. Your original song stays as it is.`
 			: "No fixes are ticked. You can still make the zip: it packs the song and its samples together.";
-	const { replaceSong, replaceSamples } = replaceChoice();
+	const { replaceSong, replaceSamples } = session.replace;
 	if (n && (replaceSong || replaceSamples) && !writeCurrent)
 		note = `${ticked} ${pkg.device ? "Writing replaces" : "The zip's files replace, once copied to the card,"} ${joinAnd(
 			[replaceSong && `the song ${next}`, replaceSamples && "the original samples it converts"].filter(Boolean),
@@ -1053,13 +1002,11 @@ function renderApply() {
 
 /** The experimental replace options' names and warnings, as of the current ticks. */
 function renderReplace() {
-	$("replace-song-name").textContent = songTitle(analysis.songPath);
-	const { replaceSong, replaceSamples } = replaceChoice();
+	$("replace-song-name").textContent = songTitle(session.analysis.songPath);
+	const { replaceSong, replaceSamples } = session.replace;
 	const warn = [];
 	if (replaceSamples) {
-		const ticked = fixFindings().filter((f) => selected.has(f.id) && /\.wav$/i.test(f.file));
-		const resampled = [...new Set(ticked.filter((f) => f.rule === "F-rate").map((f) => f.file))];
-		const changed = [...new Set(ticked.filter((f) => f.changesSound).map((f) => f.file))];
+		const { resampled, soundChanged: changed, otherSongs } = session.replaceEffects();
 		warn.push("Every song, kit and synth that uses a replaced sample gets the converted one.");
 		if (resampled.length)
 			warn.push(
@@ -1068,9 +1015,8 @@ function renderReplace() {
 				}`,
 			);
 		if (changed.length) warn.push(`${plural(changed.length, "ticked fix", "ticked fixes")} change${changed.length === 1 ? "s" : ""} the sound, for everything that uses ${changed.length === 1 ? "that sample" : "those samples"}.`);
-		const others = new Set(ticked.flatMap((f) => [...(analysis.otherUsers?.get(f.file) || [])]));
-		if (others.size) warn.push(`Other songs that use them: ${joinAnd([...others].map(songTitle))}.`);
-		else if (pkg.device && !analysis.otherUsers) warn.push("“Check the other songs” above shows which other songs use them.");
+		if (otherSongs?.length) warn.push(`Other songs that use them: ${joinAnd(otherSongs.map(songTitle))}.`);
+		else if (pkg.device && !otherSongs) warn.push("“Check the other songs” above shows which other songs use them.");
 	}
 	if (replaceSong && pkg.device) warn.push("Load another song on the Deluge before you write: replacing the song that's loaded can confuse it.");
 	$("replace-warnings").replaceChildren(...warn.map((w) => h("li", {}, w)));
@@ -1079,7 +1025,7 @@ function renderReplace() {
 
 /** "Still to sort out: …" for step 3's result, or nothing. */
 function leftOverText() {
-	const { missing, stuck, unticked } = leftOver();
+	const { missing, stuck, unticked } = session.summary().left;
 	const parts = [];
 	if (missing) parts.push(`${plural(missing, "sample")} missing`);
 	if (stuck + unticked) parts.push(`${plural(stuck + unticked, "sample")} the Deluge can't play`);
@@ -1089,7 +1035,7 @@ function leftOverText() {
 		: "";
 }
 
-/** buildOptimized with progress; over USB the status shows the bytes read. */
+/** buildOptimized with the current choice (lib/session.js), with progress; over USB the status shows the bytes read. */
 async function optimize(opts = {}) {
 	const start = pkg.stats?.bytes ?? 0;
 	const show = (p) => {
@@ -1100,9 +1046,7 @@ async function optimize(opts = {}) {
 	let last = null;
 	const stop = pkg.onBytes?.(() => last && show(last));
 	try {
-		return await buildOptimized(pkg, analysis, findings, selected, {
-			reserved: pkg.device ? usedSongs : new Set(),
-			...replaceChoice(),
+		return await session.build({
 			...opts,
 			onProgress: (p) => {
 				progress($("apply-progress"), p.file ? p : null);
@@ -1116,7 +1060,7 @@ async function optimize(opts = {}) {
 
 $("apply").addEventListener("click", async () => {
 	setBusy(true);
-	const key = choiceKey();
+	const key = session.key();
 	try {
 		// from the Deluge, the unchanged samples are on its card already: the zip holds only the new files
 		const out = await optimize({ includeUnchanged: !pkg.device });
@@ -1183,7 +1127,7 @@ function confirmWrite(plan) {
 
 $("write-device").addEventListener("click", async () => {
 	setBusy(true);
-	const key = choiceKey();
+	const key = session.key();
 	let focusTo = null;
 	try {
 		const out = await optimize({ includeUnchanged: false });
@@ -1250,10 +1194,8 @@ function reset() {
 	$("replace-song").checked = $("replace-samples").checked = false;
 	$("replace-options").open = false;
 	adviceOpen = null;
-	pkg = analysis = null;
+	pkg = session = null;
 	$("song-go").classList.add("primary");
-	findings = [];
-	selected = new Set();
 	results = { zip: null, writes: [] };
 	usedSongs = new Set();
 	$("song-pick").hidden = true;

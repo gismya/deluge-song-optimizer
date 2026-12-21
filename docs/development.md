@@ -68,7 +68,9 @@ of that file describes the fields:
 - `heavy`, for advice: the setting is heavy enough that voice priority matters ("Voice priority" fires on it);
 - `why`, `cite` (where in the firmware the rule comes from) and `learnMore`, a Deluge Community docs page that says
   more than the card does;
-- `detect(analysis, earlier)`, which returns the findings. `earlier` holds the findings of the rules above it.
+- `detect(analysis, earlier, context)`, which returns the findings. `earlier` holds the findings of the rules above it;
+  `context.otherUsers` says which other songs use the song's files, once "Check the other songs" has read them
+  (`runRules(analysis, {otherUsers})`), and is null until then.
 
 Where the entry sits is its order: errors, then fixes, then advice heaviest first. The page's advice cards and
 `help.html` list the checks in the table's order, so put an advice rule where its weight is. A rule marked `heavy`
@@ -82,6 +84,33 @@ trip a new rule.
 `lib/report.js` turns the findings, the sound records and the ticked fixes into the advice cards the page shows:
 `adviceGroups(findings, records, selected)` gives one group per check in table order, each case solved or not, the
 solved groups last, and how many findings it left out because their sound doesn't play. `app.js` only renders it.
+
+## The check session
+
+`lib/session.js` holds one checked song: `checkSession(pkg, analysis, {reserved})` runs the rules and owns the choice
+of fixes, and everything that follows from that choice comes from it. `app.js` keeps no copy of these rules: it
+renders from the session and hands it each change.
+
+- The choice: `isTicked(id)`, `tick(id, on)`, the replace options (`replace`, `setReplace`). The boxes start as the
+  rules say. A format fix comes with any other ticked fix on its file (`isImplied`: the converter always writes a
+  standard WAV), and can't be unticked while that fix is ticked.
+- `setOtherUsers(map)` (after "Check the other songs") runs the rules again with it and keeps the choice.
+- What follows from the choice, worked out once per change: `summary()` gives the ticked fixes, the files they make
+  play or lighter, the sound changes, the sizes before and after, what's left over and the advice groups.
+  `sizeOf(path)`, `songName()` and `replaceEffects()` (which originals the replace options overwrite, which of those get
+  a new rate or sound, and the other songs that use them) come from the planner's own rules. `key()` changes exactly
+  when the choice does, so the page can tell whether a zip or a write was made with the current choice.
+- `build(opts)` runs `buildOptimized` with the choice.
+
+The planner exports the decisions the session needs, and uses them itself: `newSongName` (`<NAME> OPT.XML`, then
+`OPT2`..., past every song the package holds and the names in `reserved`), `opFor` and `outputFormat` (what a file is
+converted to), `convertedSize` (the size it's written at) and `replacesOriginal` (a WAV keeps its name with "Replace the
+original samples"; an AIFF doesn't). `reserved` is the page's: the song names it zipped or wrote over USB, for the
+whole card, so the session reads the live set. The USB write sequence (write, refresh the listing, record the name, a
+stale result) stays in `app.js`.
+
+`analyze` sets `analysis.onCard` (the package is the card, over USB), which "Missing sample" words its message by.
+Nothing else adds to an analysis once it's made.
 
 The settings come from the sound and from each clip that plays it: a synth clip's `soundParams`, a kit row's `noteRow`
 `soundParams`. That includes automation in either of the firmware's param forms (`0x` + value + nodes on 1.3, `1:` +

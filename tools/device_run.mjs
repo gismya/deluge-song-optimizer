@@ -160,13 +160,14 @@ async function main() {
 		summary.analyze = { files: a.files.size, bytesRead: pkg.stats.bytes, seconds: secs(t), sampleBytes: [...a.files.values()].reduce((n, f) => n + f.size, 0) };
 		log(`analyzed: ${a.files.size} samples, read ${pkg.stats.bytes} bytes in ${secs(t).toFixed(1)} s`);
 
+		let otherUsers = null;
 		if (!flag("--no-others")) {
 			t = Date.now();
 			const b0 = pkg.stats.bytes;
-			a.otherUsers = await otherSongUsers(pkg, a);
-			summary.others = { songs: pkg.songs.length - 1, bytes: pkg.stats.bytes - b0, seconds: secs(t), shared: [...a.otherUsers].map(([k, v]) => [k, [...v]]) };
+			otherUsers = await otherSongUsers(pkg, a);
+			summary.others = { songs: pkg.songs.length - 1, bytes: pkg.stats.bytes - b0, seconds: secs(t), shared: [...otherUsers].map(([k, v]) => [k, [...v]]) };
 		}
-		const findings = runRules(a);
+		const findings = runRules(a, { otherUsers });
 		summary.findings = findings.map((f) => f.id);
 		const selected = new Set(findings.filter((f) => f.defaultOn).map((f) => f.id));
 		t = Date.now();
