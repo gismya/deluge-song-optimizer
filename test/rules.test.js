@@ -125,3 +125,27 @@ test("every rule has its help lines (help.html)", () => {
 		assert.equal(r.kind === "fix", typeof r.ticked === "boolean", `${r.id}: ticked`);
 	}
 });
+
+test("filters on: sounds with notes, open filters first (Y-only first of all), Drive left to its own card", () => {
+	const played = [{ rows: [{ notes: [[0, 24]] }] }];
+	const a = {
+		sounds: [
+			sound("SET", { filters: { lpf: "set", hpf: null }, clips: played }),
+			sound("CABLE", { filters: { lpf: "cable", hpf: "set" }, clips: played }),
+			sound("MORPH", { filters: { lpf: null, hpf: "morph" }, clips: played }),
+			sound("DRIVE", { filters: { lpf: "drive", hpf: null }, clips: played }),
+			sound("SILENT", { filters: { lpf: "set", hpf: null }, clips: [] }),
+			sound("Y", { filters: { lpf: "expression", hpf: null }, clips: played }),
+		],
+		audioClips: [],
+		refs: [],
+		files: new Map(),
+	};
+	const got = runRules(a).filter((f) => f.rule === "A-filters").map((f) => [f.subject, f.detail]);
+	assert.deepEqual(got, [
+		["Y", "LPF (open, kept on only by the Y cable)"],
+		["MORPH", "HPF (open, kept on by MORPH)"],
+		["SET", "LPF"],
+		["CABLE", "LPF (open, kept on by a cable), HPF"],
+	]);
+});

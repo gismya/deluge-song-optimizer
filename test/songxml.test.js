@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseXml, field, scanSong, spliceText } from "../lib/songxml.js";
+import { parseXml, field, scanSong, spliceText, paramValues } from "../lib/songxml.js";
 import { latin1 } from "./helpers.js";
 
 const kitSong = latin1(readFileSync(new URL("./fixtures/kit_song.XML", import.meta.url)));
@@ -282,14 +282,75 @@ test("reverb senders: sounds a clip plays, kits, audio clips and clip params; no
 		<sound presetName="WET"><osc1 type="saw"/><defaultParams reverbAmount="0x00000000"/></sound>
 		<sound presetName="UNPLAYED"><osc1 type="saw"/><defaultParams reverbAmount="0x00000000"/></sound>
 		<sound presetName="DRY"><osc1 type="saw"/><defaultParams reverbAmount="0x80000000"/></sound>
+		<sound presetName="DRY14"><osc1 type="saw"/><defaultParams reverbAmount="1:80000000"/></sound>
 		<sound presetName="AUTOMATED"><osc1 type="saw"/></sound>
 	</instruments>
 	<sessionClips>
 		<instrumentClip instrumentPresetName="WET"><noteRows><noteRow y="60" noteData="${note}"/></noteRows></instrumentClip>
+		<instrumentClip instrumentPresetName="DRY14"><noteRows><noteRow y="60" noteData="${note}"/></noteRows></instrumentClip>
 		<instrumentClip instrumentPresetName="DRY"><noteRows><noteRow y="60" noteData="${note}"/></noteRows></instrumentClip>
-		<instrumentClip instrumentPresetName="AUTOMATED"><soundParams reverbAmount="0x80000000:0x00000000"/><noteRows/></instrumentClip>
+		<instrumentClip instrumentPresetName="AUTOMATED"><soundParams reverbAmount="0x800000000000000000000000"/><noteRows/></instrumentClip>
 		<audioClip trackName="VOX" filePath="SAMPLES/vox.wav"><params reverbAmount="0x10000000"/></audioClip>
 	</sessionClips>
 </song>`);
 	assert.deepEqual(s.reverbSenders.sort(), ["AUTOMATED", "VOX", "WET"]);
+});
+
+test("param strings: both of the firmware's forms, with and without automation", () => {
+	assert.deepEqual(paramValues("0x80000000"), [-2147483648]);
+	assert.deepEqual(paramValues("-2147483648"), [-2147483648]);
+	// 1.3: the value, then per node its value and position
+	assert.deepEqual(paramValues("0x80000000" + "40000000" + "00000000" + "7FFFFFFF" + "80000060"), [-2147483648, 0x40000000, 0x7fffffff]);
+	// 1.4: "1:", the clip value, then per node its position and its offset from the clip value
+	assert.deepEqual(paramValues("1:80000000"), [-2147483648]);
+	assert.deepEqual(paramValues("1:00000000" + "00000000" + "10000000" + "80000060" + "F0000000"), [0, 0x10000000, -0x10000000]);
+	assert.deepEqual(paramValues("1:w0000000080000000"), [2147483647]); // a wide value is clamped to 32 bits
+	assert.equal(paramValues("1:zz"), null);
+});
+
+const synthSong = (sound, clip = "") => `<?xml version="1.0"?>
+<song timePerTimerTick="229"><instruments>${sound}</instruments><sessionClips>
+	<instrumentClip instrumentPresetName="S">${clip}<noteRows><noteRow y="60" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
+</sessionClips></song>`;
+
+test("clip automation counts: the longest release a clip automates to", () => {
+	const flat = scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/><defaultParams><envelope1 release="0x80000000"/></defaultParams></sound>`));
+	assert.equal(flat.sounds[0].release, -2147483648);
+	const auto = scanSong(
+		synthSong(
+			`<sound presetName="S"><osc1 type="saw"/><defaultParams><envelope1 release="0x80000000"/></defaultParams></sound>`,
+			`<soundParams><envelope1 release="0x80000000${"30000000"}${"00000000"}"/></soundParams>`,
+		),
+	);
+	assert.equal(auto.sounds[0].release, 0x30000000);
+});
+
+test("a synth's arpeggiator is in its clips; a kit clip's doesn't turn on its rows'", () => {
+	const off = scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="off"/>`));
+	const on = scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="up"/>`));
+	assert.equal(off.sounds[0].arp, false);
+	assert.equal(on.sounds[0].arp, true);
+	const kit = scanSong(`<?xml version="1.0"?>
+<song><instruments><kit presetName="K"><soundSources><sound name="A"><osc1 type="saw"/></sound></soundSources></kit></instruments>
+<sessionClips><instrumentClip instrumentPresetName="K"><arpeggiator mode="up"/><noteRows><noteRow drumIndex="0" noteData="0x00000000000000184014"/></noteRows></instrumentClip></sessionClips></song>`);
+	assert.equal(kit.sounds[0].arp, false);
+});
+
+test("filters: on as the firmware decides, and what keeps each on", () => {
+	const f = (attrs, cables = "", mode = "") =>
+		scanSong(synthSong(`<sound presetName="S" ${mode}><osc1 type="saw"/><defaultParams ${attrs}><patchCables>${cables}</patchCables></defaultParams></sound>`)).sounds[0].filters;
+	const open = 'lpfFrequency="0x7FFFFFFF" hpfFrequency="0x80000000"';
+	assert.deepEqual(f(open), { lpf: null, hpf: null });
+	assert.deepEqual(f('lpfFrequency="0x40000000" hpfFrequency="0x00000000"'), { lpf: "set", hpf: "set" });
+	assert.deepEqual(f(`${open} lpfMorph="0x00000000"`), { lpf: "morph", hpf: null });
+	assert.deepEqual(f(open, '<patchCable source="velocity" destination="lpfFrequency" amount="0x20000000"/>'), { lpf: "cable", hpf: null });
+	assert.deepEqual(f(open, '<patchCable source="velocity" destination="hpfFrequency" amount="0x00000000"/>'), { lpf: null, hpf: null });
+	assert.deepEqual(f(open, '<patchCable source="y" destination="lpfFrequency" amount="0x19999990"/>'), { lpf: "expression", hpf: null });
+	assert.deepEqual(
+		f(open, '<patchCable source="y" destination="lpfFrequency" amount="0x19999990"/><patchCable source="envelope2" destination="lpfFrequency" amount="0x20000000"/>'),
+		{ lpf: "cable", hpf: null },
+	);
+	assert.deepEqual(f('lpfFrequency="0x7FFFFFFF00000000000000007FFFFFFF00000060" hpfFrequency="0x80000000"'), { lpf: "set", hpf: null });
+	assert.deepEqual(f('lpfFrequency="0x40000000"', "", 'lpfMode="Off"'), { lpf: null, hpf: null });
+	assert.deepEqual(f(open, "", 'lpfMode="24dBDrive"'), { lpf: "drive", hpf: null });
 });

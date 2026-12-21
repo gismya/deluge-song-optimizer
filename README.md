@@ -186,12 +186,19 @@ Wavetables (a wavetable osc, or a `clm ` chunk) are never touched (`audio_file.c
 
 Advice (settings to change on the Deluge; nothing written):
 
+The settings come from the sound and from each clip that plays it (a synth clip's `soundParams`, a kit row's
+`noteRow` `soundParams`), including automation in either of the firmware's param forms (`0x` + value + nodes on
+1.3, `1:` + value + offsets on 1.4; `lib/songxml.js` `paramValues`): a rule takes the setting's heaviest value.
+A synth's arpeggiator is read from its clips, where the firmware keeps it.
+
 - `A-unison`: unison > 1, ×2 with a stereo sample (`model/voice/voice.cpp:1970`).
 - `A-timestretch`: time-stretched sample oscillators (`model/voice/voice_unison_part_source.cpp:143-150, 201-218`).
 - `A-clip-stretch`: audio clip with PITCH/SPEED independent on a non-44.1 kHz file probably runs the stretcher all the
   time (`model/clip/audio_clip.cpp:617-651`; from the code, not checked on hardware).
 - `A-poly`: POLYPHONY poly with the arpeggiator or a long release (`processing/sound/sound.cpp:1612-1644`).
 - `A-many-sounds`: more than 50 sounds (`processing/sound/sound.cpp:2176-2215`).
+- `A-filters`: a played sound's LPF or HPF runs on every voice (`processing/sound/sound.cpp:2526-2537`); open filters
+  kept on only by the default Y cable (MPE or mod wheel, nothing without a controller) first.
 - `A-drive`: LPF mode Drive always runs (`processing/sound/sound.cpp:2526-2537`).
 - `A-grain`: grain mod FX (`model/mod_controllable/mod_controllable_audio.cpp:168-174`).
 - `A-dx7`: DX7 oscillators, MkI engine (`dsp/dx/dx7note.cpp:66-78`).
@@ -206,7 +213,6 @@ No "convert to 32-bit": it's never cheaper (2× the RAM and SD of 16-bit, and fl
 - No trimming past the zone end, no dedupe of identical files, no baking of transpose.
 - Work runs on the main thread, yielding between files; a very long file can freeze the page for a moment.
 - Whole-card drops read every file lazily, but a zip is held in memory whole.
-- Advice reads only the settings stored in the sound; per-clip param automation is ignored.
 - Folder input and drag-and-drop were not exercised by browser automation (the zip input was).
 - USB: the browser check drove the page through a fake Web MIDI (the fake Deluge in the page); Web MIDI to the real
   Deluge wasn't automated (the embedded browser refuses SysEx permission). The real Deluge was driven from Node with
