@@ -675,15 +675,23 @@ export interface LeftOver {
 	unticked: number;
 }
 
+/** A file the ticked fixes convert: its size now and once converted (bigger, for a rate raised to 44.1 kHz). */
+export interface ConvertedFile {
+	readonly path: string;
+	readonly before: number;
+	readonly after: number;
+}
+
 /**
- * What follows from the choice of fixes (session.ts summary). before, after: the samples' total size now and once
- * converted. changesSound: how the ticked fixes change the sound, once each; soundChanging: how many of them do.
- * shared: the files other songs use too ("Other songs use these samples too"), null until the other songs are read.
+ * What follows from the choice of fixes (session.ts summary). restored: the files the ticked fixes make play.
+ * converted: the other files they convert. before, after: the samples' total size now and once converted.
+ * changesSound: how the ticked fixes change the sound, once each; soundChanging: how many of them do. shared: the
+ * files other songs use too ("Other songs use these samples too"), null until the other songs are read.
  */
 export interface SessionSummary {
 	readonly ticked: readonly FixFinding[];
 	readonly restored: readonly string[];
-	readonly lighter: readonly string[];
+	readonly converted: readonly ConvertedFile[];
 	readonly changesSound: readonly string[];
 	readonly soundChanging: number;
 	readonly before: number;

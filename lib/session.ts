@@ -15,7 +15,7 @@
 //     it ("Other songs use these samples too"); the choice stays, and a fix that only now appears starts as the rules
 //     say.
 // What follows from it, worked out once per change of the choice (or of the other songs) and kept until the next:
-//   summary(): {ticked, restored, lighter, changesSound, soundChanging, before, after, errors, left, advice, shared}.
+//   summary(): {ticked, restored, converted, changesSound, soundChanging, before, after, errors, left, advice, shared}.
 //   sizeOf(path): how big a sample comes out (planner.ts convertedSize), its size now when nothing converts it.
 //   replaceEffects(): what the replace options would do: {samples, resampled, soundChanged, otherSongs}.
 //   key(): a string that changes exactly when the choice does (fixes and replace options), to tell whether a result was
@@ -70,7 +70,11 @@ export function checkSession(
 		const summary: SessionSummary = {
 			ticked,
 			restored: [...restored],
-			lighter: [...new Set(ticked.filter((f) => !f.restores && !restored.has(f.file)).map((f) => f.file))],
+			converted: [...new Set(ticked.filter((f) => !f.restores && !restored.has(f.file)).map((f) => f.file))].map((path) => ({
+				path,
+				before: analysis.files.get(path)?.size ?? 0,
+				after: sizes.get(path) ?? 0,
+			})),
 			changesSound: [...new Set(ticked.flatMap((f) => (f.changesSound ? [f.changesSound] : [])))],
 			soundChanging: ticked.filter((f) => f.changesSound).length,
 			before: files.reduce((n, f) => n + f.size, 0),
@@ -148,8 +152,9 @@ export function checkSession(
 
 		key: () => [...selected].sort().join("\n") + `\nreplace:${+replace.replaceSong}${+replace.replaceSamples}`,
 		/**
-		 * ticked: the ticked fix findings, implied ones included. restored: the files they make play. lighter: the other
-		 * files they convert. changesSound: how they change the sound, once each; soundChanging: how many of them do.
+		 * ticked: the ticked fix findings, implied ones included. restored: the files they make play. converted: the other
+		 * files they convert, each with its size now and once converted (smaller or not: lib/verdict.ts says which is
+		 * lighter). changesSound: how they change the sound, once each; soundChanging: how many of them do.
 		 * before, after: the samples' total size now and once converted. errors: the error findings. left: what's still
 		 * wrong once they're applied, {missing, stuck (can't play and no fix makes it), unticked (can't play unless its fix
 		 * is ticked)}. advice: lib/report.ts adviceGroups. shared: the files "Other songs use these samples too" names,

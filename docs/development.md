@@ -129,6 +129,17 @@ fix that takes care of it (`solvedByFix`, its title) or null and whether a stere
 `mono` fix, the solved groups last, and how many findings it left out because their sound doesn't play. `app.ts` only
 renders it.
 
+`lib/verdict.ts` words what the page tells the musician about the choice: `pageText(state)` takes the session's
+summary, fixes, replace choice and effects and next song name, whether the package is the card, and what step 3 has
+made (the page keeps that: the zip, the writes, which one has the current choice, a write that replaced originals), and
+gives the verdict (headline, bullets with their tone, the button), the fixes' and settings' intro lines, step 3's note
+(a replace option's note wins over the plain one, and a write that replaced originals wins over both), the replace
+warnings and "Still to sort out". `fileSizeText` is a fix box's size line. It owns what the words claim: a file is
+lighter when it comes out smaller (a sample raised to 44.1 kHz grows: it's "easier for the Deluge to play"), a size
+that changes by `SAME_SIZE` (5%) or less is "about the same" for a file and not worth a bullet for the total, and
+`AUDIO_RAM` is the sample memory. `test/verdict.test.ts` is a table per text; `app.ts` only makes the elements.
+`lib/words.ts` has the wording helpers both use (`size`, `plural`, `joinAnd`, `songTitle`).
+
 ## The check session
 
 `lib/session.ts` holds one checked song: `checkSession(pkg, analysis, {reserved, rules})` runs the rules and owns the
@@ -141,9 +152,10 @@ renders from the session and hands it each change.
 - `setOtherUsers(map)` (after "Check the other songs") runs the rules again with it and keeps the choice: a fix still
   there keeps its tick, and a fix that only now appears starts as the rules say.
 - What follows from the choice, worked out once per change (of the choice or the other songs) and kept until the
-  next: `summary()` gives the ticked fixes, the files they make play or lighter, the sound changes (each text once, and
-  how many ticked fixes change the sound), the sizes before and after, the errors, what's left over, the advice groups
-  and the files other songs use too (`shared`, null until they're read). `sizeOf(path)` and `replaceEffects()` (which
+  next: `summary()` gives the ticked fixes, the files they make play and the others they convert (each with its size
+  before and after: bigger, for a rate raised to 44.1 kHz), the sound changes (each text once, and how many ticked
+  fixes change the sound), the sizes before and after, the errors, what's left over, the advice groups and the files
+  other songs use too (`shared`, null until they're read). `sizeOf(path)` and `replaceEffects()` (which
   originals the replace options overwrite, which of those get a new rate or sound, and the other songs that use them)
   come from the planner's own rules. `key()` changes exactly when the choice does, so the page can tell whether a zip
   or a write was made with the current choice.

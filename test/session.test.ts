@@ -171,7 +171,8 @@ test("the summary: what the ticked fixes do, and what's left over", async () => 
 	assert.equal(sum.soundChanging, 0);
 	assert.equal(sum.shared, null, "unknown until the other songs are read");
 	assert.deepEqual(sum.restored, ["SAMPLES/DEMO/Snare.wav"]);
-	assert.ok(!sum.lighter.includes("SAMPLES/DEMO/Snare.wav"));
+	assert.ok(!sum.converted.some((c) => c.path === "SAMPLES/DEMO/Snare.wav"));
+	for (const c of sum.converted) assert.equal(c.after, s.sizeOf(c.path), c.path);
 	assert.deepEqual(sum.left, { missing: 1, stuck: 0, unticked: 0 });
 	assert.deepEqual(sum.changesSound, []);
 	const snare = must(s.fixes.find((f) => f.restores));

@@ -8,6 +8,9 @@ import { checkSession } from "./lib/session.ts";
 import { SysexFs } from "./lib/sysexfs.ts";
 import type { Transport } from "./lib/sysexfs.ts";
 import { writePlan, writeToDevice, touchedFolders, WriteError } from "./lib/writeback.ts";
+import { AUDIO_RAM, fileSizeText, pageText } from "./lib/verdict.ts";
+import type { PageText } from "./lib/verdict.ts";
+import { base, joinAnd, plural, size, songTitle } from "./lib/words.ts";
 import type {
 	AdviceItem,
 	AnalyzeProgress,
@@ -44,9 +47,6 @@ if (fakeZip)
 	await (import(fakeMidiModule) as Promise<FakeMidi>)
 		.then((m) => m.installFakeMidi(fakeZip))
 		.catch((e) => console.warn("fake-deluge unavailable:", e));
-
-// The "stealable" SDRAM where sample clusters live: 0x0FDE0000 - __sdram_bss_end (0x0C042F18 in the Release map).
-const AUDIO_RAM = 0x0fde0000 - 0x0c042f18;
 
 // The page's elements by id: index.html has each of these, but the ones the report makes (renderReport), which may be
 // missing and so are `| null` (test/page.test.ts checks both against index.html). The one place the page tells the type
@@ -178,11 +178,6 @@ interface Source {
 }
 let source: Source | null = null;
 
-// Sizes in plain decimal units (what a musician's file browser shows).
-const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 2 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
-const plural = (n: number, w: string, ws = `${w}s`): string => `${n} ${n === 1 ? w : ws}`;
-const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
-const songTitle = (p: string): string => base(p).replace(/\.xml$/i, "");
 // What was thrown: its message, as the page words errors (undefined for something without one).
 const messageOf = (e: unknown): unknown => (typeof e === "object" && e !== null && "message" in e ? e.message : undefined);
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -598,28 +593,23 @@ function renderReport(): void {
 	const session = checked();
 	const { errors, advice } = session.summary();
 	const fixes = session.fixes;
+	const text = words();
 	const sections: (Node | Node[] | null)[] = [h("div", { id: "verdict" })];
 	if (errors.length) sections.push(h("h3", {}, "Problems"), findingList(errors));
 	sections.push(h("h3", {}, "Make the samples lighter"));
 	if (fixes.length)
 		sections.push(
-			h(
-				"p",
-				{ class: "muted" },
-				fixes.some((f) => f.defaultOn)
-					? "The fixes ticked for you don't change how the song sounds. Untick anything you'd rather keep as it is."
-					: "Nothing needs fixing. These are optional, and change the sound.",
-			),
+			h("p", { class: "muted" }, text.fixesIntro),
 			h("fieldset", { id: "fixes", class: "plain" }, h("legend", { class: "visually-hidden" }, "Fixes"), fixGroups(fixes)),
 			whyDetails(fixes),
 		);
-	else sections.push(h("p", { class: "muted" }, "The samples are already in a shape the Deluge plays easily."));
+	else sections.push(h("p", { class: "muted" }, text.fixesIntro));
 	if (pkg.device) sections.push(otherSongsOffer(pkg));
 	sections.push(h("h3", {}, "Settings to look at on the Deluge"));
 	sections.push(
 		advice.length
 			? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })]
-			: h("p", { class: "muted" }, "Nothing stands out."),
+			: h("p", { class: "muted" }, text.adviceIntro),
 	);
 	sections.push(samplesDetails());
 	$("report").replaceChildren(...sections.flat().filter((n) => n !== null));
@@ -627,9 +617,6 @@ function renderReport(): void {
 	renderVerdict();
 	renderAdvice();
 }
-
-/** The advice cards not taken care of by the ticked fixes, heaviest first (lib/report.ts). */
-const openGroups = () => checked().summary().advice.filter((g) => !g.solved);
 
 // What the analysis knows about a finding's sound (lib/load.ts soundRecords), or null.
 const recordOf = (f: AdviceFinding) => (f.sound != null && soundRecords(checked().analysis)[f.sound]) || null;
@@ -666,10 +653,7 @@ function renderAdvice(): void {
 	const groups = checked().summary().advice;
 	const open = (adviceOpen ??= new Set(groups.filter((g) => !g.solved).slice(0, 2).map((g) => g.rule)));
 	const intro = $("advice-intro");
-	if (intro)
-		intro.textContent = groups.some((g) => !g.solved)
-		? "Change these in the song on the Deluge. Heaviest first: open one to see what to do."
-		: "Nothing left to change: the ticked fixes take care of it.";
+	if (intro) intro.textContent = words().adviceIntro;
 	// the ticked fix that takes care of it, by its title (rules.ts solvedBy, report.ts solvedByFix)
 	const solvedTag = (fixes: (string | null)[]) => {
 		const titles = [...new Set(fixes)];
@@ -774,53 +758,8 @@ function renderVerdict(): void {
 	const verdict = $("verdict");
 	if (!verdict) return;
 	const pkg = opened();
-	const session = checked();
-	const fixes = session.fixes;
-	const { restored, lighter, changesSound, soundChanging, before, after, left, ticked } = session.summary();
-	const { missing, stuck, unticked } = left;
-	const advice = openGroups().length;
-	const soundChanges = changesSound.length > 0;
-	const it = (n: number) => (n === 1 ? "it" : "them");
-
-	let headline: string;
-	if (restored.length)
-		headline = `${plural(restored.length, "sample")} won't play on the Deluge. The ticked fixes make ${it(restored.length)} play${
-			lighter.length ? ` and make ${plural(lighter.length, "other sample")} lighter` : ""
-		}.`;
-	else if (lighter.length) headline = `The ticked fixes make ${plural(lighter.length, "sample")} lighter${soundChanges ? "" : " without changing the sound"}.`;
-	else if (fixes.some((f) => f.defaultOn)) headline = "No fixes are ticked.";
-	else if (missing || stuck) headline = "The samples that are here are in good shape, but some are missing or won't play.";
-	else headline = advice ? "The samples are in good shape. The settings below are where the weight is." : "The samples are in good shape.";
-
-	const bullets: HTMLLIElement[] = [];
-	if (soundChanges)
-		bullets.push(
-			h("li", { class: "warn" }, `You ticked ${soundChanging === 1 ? "a fix that changes" : "fixes that change"} the sound: ${joinAnd(changesSound)}.`),
-		);
-	if (unticked) bullets.push(h("li", { class: "bad" }, `${plural(unticked, "sample")} won't play unless you tick “Re-save as a standard WAV” for ${it(unticked)}.`));
-	if (stuck) bullets.push(h("li", { class: "bad" }, `${plural(stuck, "sample")} won't play, and this page can't fix ${it(stuck)}: see Problems.`));
-	if (missing) bullets.push(h("li", { class: "bad" }, `${plural(missing, "sample")} ${missing === 1 ? "is" : "are"} missing: see Problems.`));
-	if (before > AUDIO_RAM)
-		bullets.push(h("li", { class: "bad" }, "The samples are bigger than the Deluge's sample memory, so long samples playing at once may cut out."));
-	if (after < before * 0.95) {
-		const pct = Math.round((1 - after / before) * 100);
-		bullets.push(h("li", {}, `The samples shrink from ${size(before)} to about ${size(after)} (${pct}% smaller), so they load faster and leave more memory free.`));
-	}
-	if (advice) {
-		const top = openGroups().slice(0, 3).map((g) => g.title.toLowerCase());
-		bullets.push(h("li", {}, `On the Deluge: ${plural(advice, "setting")} to look at below. The heaviest: ${joinAnd(top)}.`));
-	}
-
+	const { headline, bullets, action } = words().verdict;
 	const latest = currentResult();
-	let action = pkg.device
-		? results.writes.length
-			? "Write a new version…"
-			: "Write to the Deluge…"
-		: results.zip
-			? "Make the zip again"
-			: "Make the optimized zip";
-	if (latest === "zip") action = "Go to the download";
-	if (latest === "write") action = "See what was written";
 	const go = () => {
 		goTo("step-apply");
 		if (!latest) (pkg.device ? $("write-device") : $("apply")).click();
@@ -830,21 +769,14 @@ function renderVerdict(): void {
 			"div",
 			{ class: "verdict" },
 			h("p", { class: "headline" }, headline),
-			bullets.length ? h("ul", {}, bullets) : null,
-			ticked.length || latest
-				? h(
-						"div",
-						{ class: "row" },
-						h("button", { type: "button", class: "primary", onclick: go, disabled: busy }, action),
-					)
-				: null,
+			bullets.length ? h("ul", {}, bullets.map((b) => h("li", { class: b.tone === "plain" ? null : b.tone }, b.text))) : null,
+			action ? h("div", { class: "row" }, h("button", { type: "button", class: "primary", onclick: go, disabled: busy }, action)) : null,
 		),
 	);
 }
 
 const SAVES: Record<Saving, string> = { CPU: "CPU", RAM: "memory", SD: "SD card reads" };
 const SAVINGS: Saving[] = ["CPU", "RAM", "SD"]; // SAVES's keys, in its order
-const joinAnd = (a: readonly string[]): string => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
 const fixOrder = (f: FixFinding) => (f.restores ? 0 : f.defaultOn ? 1 : 2);
 
 /** The fixes, one box per sample, each fix a checkbox with a short label. */
@@ -872,11 +804,7 @@ function fixGroups(fixes: readonly FixFinding[]): HTMLFieldSetElement[] {
 			const ticked = new Set(items.filter((f) => session.isTicked(f.id)).flatMap((f) => f.saves));
 			const saves = SAVINGS.filter((k) => ticked.has(k));
 			const users = [...file.users];
-			const sizeText = !items.some((f) => session.isTicked(f.id))
-				? `${size(file.size)}, unchanged`
-				: Math.abs(est - file.size) < file.size * 0.02
-					? `${size(file.size)}, about the same size`
-					: `${size(file.size)} → about ${size(est)}`;
+			const sizeText = fileSizeText(file.size, est, items.some((f) => session.isTicked(f.id)));
 			meta.replaceChildren(
 				h("span", {}, users.length ? `Used by ${users.length <= 3 ? joinAnd(users) : `${users.slice(0, 2).join(", ")} and ${users.length - 2} more`}` : ""),
 				h("span", { class: "size-change" }, sizeText),
@@ -1133,6 +1061,20 @@ function currentResult(): "zip" | "write" | null {
 	return null;
 }
 
+/** What the page tells the musician now (lib/verdict.ts): from the session, and what step 3 has made. */
+function words(): PageText {
+	const session = checked();
+	return pageText({
+		summary: session.summary(),
+		fixes: session.fixes,
+		replace: session.replace,
+		replaceEffects: session.replaceEffects(),
+		nextSong: session.songName(),
+		onDevice: !!opened().device,
+		made: { zip: !!results.zip, writes: results.writes.map((w) => w.song), current: currentResult(), originalsReplaced },
+	});
+}
+
 function setBusy(on: boolean): void {
 	busy = on;
 	renderApply();
@@ -1153,27 +1095,9 @@ function renderApply(): void {
 	const lastWrite = results.writes.at(-1);
 	const writeCurrent = lastWrite?.key === k;
 	const zipCurrent = results.zip?.key === k;
-	const next = `“${songTitle(session.songName())}”`;
-	const ticked = `${plural(n, "fix", "fixes")} ticked.`;
-	let note: string;
-	if (pkg.device)
-		note = !n
-			? "No fixes are ticked, so there's nothing to write."
-			: writeCurrent
-				? `“${lastWrite.song}” on the card already has exactly these fixes. Change a fix to write a different version.`
-				: `${ticked} Writing puts a new song, ${next}, and the converted samples on the Deluge's card, next to the originals. Nothing on the card is replaced.`;
-	else
-		note = n
-			? `${ticked} You get a zip with a new song, ${next}, and the samples it uses. Your original song stays as it is.`
-			: "No fixes are ticked. You can still make the zip: it packs the song and its samples together.";
-	const { replaceSong, replaceSamples } = session.replace;
-	if (n && (replaceSong || replaceSamples) && !writeCurrent)
-		note = `${ticked} ${pkg.device ? "Writing replaces" : "The zip's files replace, once copied to the card,"} ${joinAnd(
-			[replaceSong && `the song ${next}`, replaceSamples && "the original samples it converts"].filter((x) => x !== false),
-		)}. Experimental: back up your card first.`;
-	if (originalsReplaced) note = "That write replaced originals on the card, so what this page read is out of date. Check the song again (step 1) before you make another version.";
-	$("apply-note").textContent = note;
-	renderReplace();
+	const text = words();
+	$("apply-note").textContent = text.applyNote;
+	renderReplace(text.replaceWarnings);
 
 	const w = $("write-device");
 	w.hidden = !pkg.device;
@@ -1213,41 +1137,13 @@ function renderApply(): void {
 	$("another-song").hidden = !(pkg.songs.length > 1);
 }
 
-/** The experimental replace options' names and warnings, as of the current ticks. */
-function renderReplace(): void {
-	const pkg = opened();
+/** The experimental replace options' names and warnings (lib/verdict.ts), as of the current ticks. */
+function renderReplace(warnings: readonly string[]): void {
 	const session = checked();
 	$("replace-song-name").textContent = songTitle(session.analysis.songPath);
 	const { replaceSong, replaceSamples } = session.replace;
-	const warn: string[] = [];
-	if (replaceSamples) {
-		const { resampled, soundChanged: changed, otherSongs } = session.replaceEffects();
-		warn.push("Every song, kit and synth that uses a replaced sample gets the converted one.");
-		if (resampled.length)
-			warn.push(
-				`${plural(resampled.length, "sample")} also ${resampled.length === 1 ? "gets" : "get"} a new sample rate: everywhere but in this song, ${resampled.length === 1 ? "its" : "their"} start, end and loop points will be off.${
-					replaceSong ? "" : " That includes your original song: replace it too, or use the new one."
-				}`,
-			);
-		if (changed.length) warn.push(`${plural(changed.length, "ticked fix", "ticked fixes")} change${changed.length === 1 ? "s" : ""} the sound, for everything that uses ${changed.length === 1 ? "that sample" : "those samples"}.`);
-		if (otherSongs?.length) warn.push(`Other songs that use them: ${joinAnd(otherSongs.map(songTitle))}.`);
-		else if (pkg.device && !otherSongs) warn.push("“Check the other songs” above shows which other songs use them.");
-	}
-	if (replaceSong && pkg.device) warn.push("Load another song on the Deluge before you write: replacing the song that's loaded can confuse it.");
-	$("replace-warnings").replaceChildren(...warn.map((w) => h("li", {}, w)));
+	$("replace-warnings").replaceChildren(...warnings.map((w) => h("li", {}, w)));
 	$("replace-options").classList.toggle("on", replaceSong || replaceSamples);
-}
-
-/** "Still to sort out: …" for step 3's result, or nothing. */
-function leftOverText(): string {
-	const { missing, stuck, unticked } = checked().summary().left;
-	const parts: string[] = [];
-	if (missing) parts.push(`${plural(missing, "sample")} missing`);
-	if (stuck + unticked) parts.push(`${plural(stuck + unticked, "sample")} the Deluge can't play`);
-	const n = missing + stuck + unticked;
-	return parts.length
-		? `Still to sort out on the Deluge: ${joinAnd(parts)} (see Problems above). ${n === 1 ? "That sound stays" : "Those sounds stay"} silent until then.`
-		: "";
 }
 
 /** buildOptimized with the current choice (lib/session.ts), with progress; over USB the status shows the bytes read. */
@@ -1297,7 +1193,7 @@ $("apply").addEventListener("click", async () => {
 		$("notes").textContent = out.notes;
 		const converted = out.changes.filter((c) => c.from !== c.to).length;
 		$("apply-status").textContent = `Done: ${plural(converted, "sample")} converted.`;
-		results.zip = { key, song: name, newOnly: !!pkg.device, size: zipSize, left: leftOverText(), at: performance.now() };
+		results.zip = { key, song: name, newOnly: !!pkg.device, size: zipSize, left: words().leftOver, at: performance.now() };
 		if (pkg.device) usedSongs.add(out.songName.toLowerCase());
 		setBusy(false);
 		renderVerdict();
@@ -1383,7 +1279,7 @@ $("write-device").addEventListener("click", async () => {
 		usedSongs.add(out.songName.toLowerCase());
 		const replaced = plan.files.filter((f) => f.replace).length;
 		if (replaced) originalsReplaced = true;
-		results.writes.push({ key, song: songTitle(out.songName), files: written, replaced, left: leftOverText(), at: performance.now() });
+		results.writes.push({ key, song: songTitle(out.songName), files: written, replaced, left: words().leftOver, at: performance.now() });
 		// the new song can be checked too
 		const sel = $("song-select");
 		if (![...sel.options].some((o) => o.value === out.songName)) {
