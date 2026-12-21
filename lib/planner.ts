@@ -14,12 +14,12 @@ import { parseAudio, decodeAudio, encodeWav, bothChannels } from "./audio.ts";
 import { downmix } from "./mono.ts";
 import { resample, resampledLength } from "./resample.ts";
 import { rescaleZone, rescaleSmplLoops } from "./rescale.ts";
-import { spliceText } from "./songxml.ts";
+import { spliceText } from "./xml.ts";
 import { unicodeToCp437 } from "./cp437.ts";
 import { nextTick } from "./analyze.ts";
 import { crc32 } from "./zip.ts";
 import { entryAt } from "./package.ts";
-import type { SpanEdit } from "./songxml.ts";
+import type { SpanEdit } from "./xml.ts";
 import type { Zone } from "./rescale.ts";
 import type {
 	Analysis,

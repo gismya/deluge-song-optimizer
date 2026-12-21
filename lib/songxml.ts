@@ -1,18 +1,16 @@
-// A tolerant scanner for Deluge song XML, and in-place edits.
-//
-// The firmware's reader (src/deluge/storage/Deserializer.cpp) accepts any field as an attribute or as a child element
-// with text, several top-level elements (official firmware writes <firmwareVersion> before <song>), raw '&' (it
-// neither escapes nor decodes entities), either quote style, and CP437 bytes. DOMParser rejects most of that, so this
-// scans the text itself and records where every value sits. Work on the file decoded as latin1, so string indices are
-// byte offsets, and edit by splicing new values into the original text: nothing is ever re-serialized.
+// The song scan: what a Deluge song holds, read from its XML tree (xml.ts): the sample references and where their values
+// and positions sit, each sound with the settings the rules read and the clips and notes that play it, the audio clips,
+// what sends to the reverb and what runs an analog delay.
 
+import { ancestor, child, field, parseXml, walk } from "./xml.ts";
+import { paramValue, paramValues, PARAM_MIN } from "./params.ts";
+import type { XmlNode } from "./xml.ts";
 import type {
 	AnalogDelay,
 	AudioClipInfo,
 	ClipInfo,
 	DelayState,
 	Envelope,
-	Field,
 	FilterUse,
 	Note,
 	Positions,
@@ -21,189 +19,7 @@ import type {
 	SongRef,
 	SongScan,
 	Sound,
-	XmlNode,
 } from "./types.ts";
-
-const WS = /\s/;
-
-/** Parse into a light tree. Node: {name, start, end, attrs: Map name->{value,start,end}, children, text, parent}. */
-export function parseXml(t: string): { roots: XmlNode[] } {
-	const roots: XmlNode[] = [];
-	const stack: XmlNode[] = [];
-	let i = 0;
-	const n = t.length;
-	while (i < n) {
-		const lt = t.indexOf("<", i);
-		if (lt < 0) break;
-		const top = stack[stack.length - 1];
-		if (top && top.children.length === 0 && top.text === null) {
-			// element text: the first run of text inside the element, trimmed
-			let a = i,
-				b = lt;
-			while (a < b && WS.test(t.charAt(a))) a++;
-			while (b > a && WS.test(t.charAt(b - 1))) b--;
-			if (b > a) top.text = { value: t.slice(a, b), start: a, end: b };
-		}
-		if (t.startsWith("<?", lt)) {
-			const e = t.indexOf("?>", lt);
-			i = e < 0 ? n : e + 2;
-			continue;
-		}
-		if (t.startsWith("<!--", lt)) {
-			const e = t.indexOf("-->", lt);
-			i = e < 0 ? n : e + 3;
-			continue;
-		}
-		if (t.startsWith("<!", lt)) {
-			const e = t.indexOf(">", lt);
-			i = e < 0 ? n : e + 1;
-			continue;
-		}
-		if (t[lt + 1] === "/") {
-			// closing tags close by depth; the firmware doesn't check their names either
-			const e = t.indexOf(">", lt);
-			const node = stack.pop();
-			if (node) {
-				node.contentEnd = lt;
-				node.end = e < 0 ? n : e + 1;
-			}
-			i = e < 0 ? n : e + 1;
-			continue;
-		}
-		// opening tag
-		let j = lt + 1;
-		while (j < n && !WS.test(t.charAt(j)) && t[j] !== ">" && t[j] !== "/") j++;
-		const node: XmlNode = {
-			name: t.slice(lt + 1, j),
-			start: lt,
-			end: -1,
-			attrs: new Map(),
-			children: [],
-			text: null,
-			parent: top || null,
-			contentStart: -1,
-			contentEnd: -1,
-		};
-		let closed = false;
-		while (j < n) {
-			while (j < n && WS.test(t.charAt(j))) j++;
-			if (t[j] === ">") {
-				j++;
-				break;
-			}
-			if (t[j] === "/" && t[j + 1] === ">") {
-				j += 2;
-				closed = true;
-				break;
-			}
-			const a0 = j;
-			while (j < n && !WS.test(t.charAt(j)) && t[j] !== "=" && t[j] !== ">" && t[j] !== "/") j++;
-			const name = t.slice(a0, j);
-			while (j < n && WS.test(t.charAt(j))) j++;
-			if (t[j] !== "=") {
-				if (j === a0) j++; // a stray character: step over it
-				continue;
-			}
-			j++;
-			while (j < n && WS.test(t.charAt(j))) j++;
-			const q = t[j];
-			if (q === '"' || q === "'") {
-				const e = t.indexOf(q, j + 1);
-				const end = e < 0 ? n : e;
-				node.attrs.set(name, { value: t.slice(j + 1, end), start: j + 1, end });
-				j = end + 1;
-			} else {
-				const v0 = j;
-				while (j < n && !WS.test(t.charAt(j)) && t[j] !== ">") j++;
-				node.attrs.set(name, { value: t.slice(v0, j), start: v0, end: j });
-			}
-		}
-		if (top) top.children.push(node);
-		else roots.push(node);
-		node.contentStart = j;
-		if (closed) node.end = j;
-		else stack.push(node);
-		i = j;
-	}
-	return { roots };
-}
-
-const child = (node: XmlNode, name: string): XmlNode | null => node.children.find((c) => c.name === name) || null;
-
-/** A field as an attribute or a child element's text: {value, start, end, form} or null. */
-export function field(node: XmlNode | null | undefined, name: string): Field | null {
-	if (!node) return null;
-	const a = node.attrs.get(name);
-	if (a) return { ...a, form: "attr" };
-	const c = child(node, name);
-	if (!c) return null;
-	if (c.text) return { ...c.text, form: "element" };
-	if (c.contentStart >= 0 && c.contentEnd >= c.contentStart)
-		return { value: "", start: c.contentStart, end: c.contentStart, form: "element" };
-	return { value: "", start: -1, end: -1, form: "element" };
-}
-
-function* walk(node: XmlNode): Generator<XmlNode> {
-	yield node;
-	for (const c of node.children) yield* walk(c);
-}
-
-const ancestor = (node: XmlNode, names: string[]): XmlNode | null => {
-	for (let p = node.parent; p; p = p.parent) if (names.includes(p.name)) return p;
-	return null;
-};
-
-const INT32_MIN = -2147483648;
-const INT32_MAX = 2147483647;
-const int32 = (hex: string): number => parseInt(hex, 16) | 0;
-
-/**
- * A param string's values: [the value, then each automation node's value], or null. The firmware writes:
- * - "0x" + 8 hex digits, then 16 per automation node: its value (8) and position (8) (modulation/automation/
- *   auto_param.cpp:2050-2077, 1.3);
- * - "1:" + the clip value (8 hex digits, or "w" + 16), then per node its position (8 hex digits) and its offset from
- *   the clip value, encoded the same way (auto_param_storage.cpp writeLayeredToFile, 1.4 on);
- * - a plain decimal (old files, and a few settings).
- * So a value is automated when there's more than one; a ":" alone doesn't say so.
- */
-export function paramValues(s: string | null | undefined): [number, ...number[]] | null {
-	if (s == null) return null;
-	const v = String(s).trim();
-	if (/^0x[0-9a-f]{9,}$/i.test(v)) {
-		const out: [number, ...number[]] = [int32(v.slice(2, 10))];
-		for (let i = 10; i + 16 <= v.length; i += 16) out.push(int32(v.slice(i, i + 8)));
-		return out;
-	}
-	if (/^0x[0-9a-f]+$/i.test(v)) return [int32(v.slice(2))];
-	if (v.startsWith("1:")) {
-		let i = 2;
-		const read = () => {
-			if (v[i] === "w") {
-				const n = Number(BigInt.asIntN(64, BigInt(`0x${v.slice(i + 1, i + 17)}`)));
-				i += 17;
-				return n;
-			}
-			const n = int32(v.slice(i, i + 8));
-			i += 8;
-			return n;
-		};
-		if (!/^[0-9a-f]{8}|^w[0-9a-f]{16}/i.test(v.slice(2))) return null;
-		const clip = read();
-		const clamp = (n: number) => Math.min(INT32_MAX, Math.max(INT32_MIN, n));
-		const out: [number, ...number[]] = [clamp(clip)];
-		while (i + 16 <= v.length) {
-			i += 8; // the node's position
-			out.push(clamp(clip + read()));
-		}
-		return out;
-	}
-	if (/^[0-9A-F]{8}$/.test(v)) return [int32(v)];
-	if (/^-?\d+$/.test(v)) return [parseInt(v, 10)];
-	return null;
-}
-
-/** A param's value (the one it sits at without automation), or null. */
-export const paramValue = (s: string | null | undefined): number | null => paramValues(s)?.[0] ?? null;
 
 const POSITIONS: PositionName[] = ["startSamplePos", "endSamplePos", "startLoopPos", "endLoopPos"];
 const SOUND_TAGS = ["sound", "synth"];
@@ -246,7 +62,6 @@ const PITCH_MOVERS: Record<string, string> = {
 	y: "MPE Y",
 };
 const PITCH_TARGETS: Record<string, number[]> = { pitch: [0, 1], oscAPitch: [0], oscBPitch: [1] };
-const PARAM_MIN = -2147483648;
 
 // Whether a filter runs on every voice, and what keeps it on: "set" (FREQUENCY away from open), "morph", "cable",
 // "expression" (only cables from X, Y or aftertouch: at 0, so doing nothing, unless a controller sends them: an MPE
@@ -642,24 +457,4 @@ function analogDelays(song: XmlNode, sounds: Sound[], audioClips: AudioClipInfo[
 		if (d.analog && d.on) out.push({ name: name || "a kit" });
 	}
 	return out;
-}
-
-/** A new value for a span of the song text. */
-export interface SpanEdit {
-	start: number;
-	end: number;
-	value: string;
-}
-
-/** Replace [{start, end, value}] spans in text. Edits must not overlap. */
-export function spliceText(text: string, edits: readonly SpanEdit[]): string {
-	const sorted = [...edits].sort((a, b) => a.start - b.start);
-	let out = "",
-		at = 0;
-	for (const e of sorted) {
-		if (e.start < at) throw new Error(`edits overlap at ${e.start}`);
-		out += text.slice(at, e.start) + e.value;
-		at = e.end;
-	}
-	return out + text.slice(at);
 }

@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { releaseSamples, decaySamples, voiceModel, simulate, estimateVoices, soundRecords, tailOf } from "../lib/load.ts";
-import { scanSong, rowNotes, parseXml } from "../lib/songxml.ts";
+import { scanSong, rowNotes } from "../lib/songxml.ts";
+import { parseXml } from "../lib/xml.ts";
 import { parseAudio } from "../lib/audio.ts";
 import { first, must } from "./helpers.ts";
 import type { SoundVoicing } from "../lib/load.ts";
-import type { AnalysisFile, Note, XmlNode } from "../lib/types.ts";
+import type { AnalysisFile, Note } from "../lib/types.ts";
+import type { XmlNode } from "../lib/xml.ts";
 
 // A complete AudioInfo with these fields (the rest as for an empty file)
 const info = (fields: Partial<AnalysisFile["info"]>): AnalysisFile["info"] => ({ ...parseAudio(new Uint8Array(0)), ...fields });

@@ -12,6 +12,7 @@
 
 import { decodable } from "./analyze.ts";
 import { playsNotes } from "./songxml.ts";
+import { PARAM_MIN } from "./params.ts";
 import type { AnalysisFile, AudioClipInfo, Envelope, ResolvedRef, SongScan, Note, Sound, SoundRecord, Tail, VoiceModel } from "./types.ts";
 
 /** An audio clip in the voice estimate: one voice. */
@@ -53,7 +54,6 @@ export type SoundVoicing = Partial<Pick<Sound, "release" | "arp" | "oscTypes" | 
 };
 
 const SR = 44100;
-const PARAM_MIN = -2147483648;
 /** A tail of half a second or more (in samples at 44.1 kHz) is long enough to pile voices up. */
 const LONG_TAIL = SR / 2;
 

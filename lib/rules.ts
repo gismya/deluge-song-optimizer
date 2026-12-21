@@ -29,7 +29,8 @@
 
 import { decodable } from "./analyze.ts";
 import { recordOf, soundRecords } from "./load.ts";
-import type { AdviceDetected, AdviceFinding, Analysis, AnalysisFile, AudioInfo, ErrorFinding, Finding, FindingHead, FixFinding, LoadProblem, OtherUsers, Rule, Sound, SoundRecord, StereoClass, XmlNode } from "./types.ts";
+import type { AdviceDetected, AdviceFinding, Analysis, AnalysisFile, AudioInfo, ErrorFinding, Finding, FindingHead, FixFinding, LoadProblem, OtherUsers, Rule, Sound, SoundRecord, StereoClass } from "./types.ts";
+import type { XmlNode } from "./xml.ts";
 
 const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
 const list = (names: Iterable<string>): string => {

@@ -79,7 +79,9 @@ have no cycle either (the same test).
 - `types.ts`: the data the modules hand each other (above).
 - `package.ts`: a song package from a zip, a folder or the card over USB. `zip.ts` reads and writes zips, `cp437.ts`
   maps the card's CP437 names.
-- `songxml.ts`: the song XML scanner and the in-place edits.
+- `xml.ts`: the XML reader, tolerant as the firmware's is, and the in-place edits (`spliceText`). `songxml.ts`: the
+  song scan (`scanSong`: the references, the sounds and their clips and notes, the effects), read from its tree.
+  `params.ts`: the firmware's param value formats (`paramValues`, `PARAM_MIN`).
 - `audio.ts`: WAV and AIFF parsing, decoding and writing. `mono.ts`, `resample.ts` and `rescale.ts`: stereo to mono,
   resampling, and the sample positions a resampled file moves.
 - `analyze.ts`: one song, analysed. `load.ts`: what each sound does in the song (its record) and the voice estimate.
@@ -229,7 +231,7 @@ Nothing else adds to an analysis once it's made.
 
 The settings come from the sound and from each clip that plays it: a synth clip's `soundParams`, a kit row's `noteRow`
 `soundParams`. That includes automation in either of the firmware's param forms (`0x` + value + nodes on 1.3, `1:` +
-value + offsets on 1.4; `paramValues` in `lib/songxml.ts`). A rule takes the setting's heaviest value. A synth's
+value + offsets on 1.4; `paramValues` in `lib/params.ts`). A rule takes the setting's heaviest value. A synth's
 arpeggiator is read from its clips, where the firmware keeps it.
 
 What a sound does in the song has one answer, its record: `soundRecords(analysis)[i]` in `lib/load.ts`, for
@@ -266,8 +268,8 @@ count.
 - Experimental, off by default and a choice per song: "Replace the original song" writes the song under its own name.
   "Replace the original samples" keeps each converted WAV's name; an AIFF still gets a new `.wav` name. A replaced,
   resampled sample has its points moved in this song only.
-- The song XML is never re-serialized. The scanner (`lib/songxml.ts`) records each value's byte span and the planner
-  splices new values in, so every other byte stays as the firmware wrote it: raw `&`, CP437 names, element or
+- The song XML is never re-serialized. The XML reader (`lib/xml.ts`) records each value's byte span and the planner
+  splices new values in (`spliceText`), so every other byte stays as the firmware wrote it: raw `&`, CP437 names, element or
   attribute form, several top-level elements.
 - Every written WAV is format tag 1, 16-bit (24 if the depth wasn't reduced), 1-2 channels. It has `fmt `, then
   `smpl`/`inst` (kept), then `data` last: a chunk after `data` costs a cluster read at load (`audio_file.cpp:64-71`).

@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseXml, field, scanSong, spliceText, paramValues } from "../lib/songxml.ts";
+import { parseXml, field, spliceText } from "../lib/xml.ts";
+import { scanSong } from "../lib/songxml.ts";
+import { paramValues } from "../lib/params.ts";
 import { latin1, first, must } from "./helpers.ts";
-import type { Span } from "../lib/types.ts";
+import type { Span } from "../lib/xml.ts";
 
 const kitSong = latin1(readFileSync(new URL("./fixtures/kit_song.XML", import.meta.url)));
 const at = (text: string, span: Span) => text.slice(span.start, span.end);

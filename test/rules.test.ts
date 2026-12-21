@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runRules, RULES } from "../lib/rules.ts";
-import { parseXml } from "../lib/songxml.ts";
+import { parseXml } from "../lib/xml.ts";
 import { parseAudio } from "../lib/audio.ts";
 import { soundRecords } from "../lib/load.ts";
 import { adviceGroups } from "../lib/report.ts";
 import { first, must } from "./helpers.ts";
-import type { AdviceFinding, Analysis, AnalysisFile, AudioClipInfo, AudioInfo, ClipInfo, Finding, ResolvedRef, Rule, RuleId, Sound, XmlNode } from "../lib/types.ts";
+import type { AdviceFinding, Analysis, AnalysisFile, AudioClipInfo, AudioInfo, ClipInfo, Finding, ResolvedRef, Rule, RuleId, Sound } from "../lib/types.ts";
+import type { XmlNode } from "../lib/xml.ts";
 
 const node = (xml: string): XmlNode => must(parseXml(xml).roots[0]);
 

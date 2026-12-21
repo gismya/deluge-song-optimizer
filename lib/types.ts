@@ -3,6 +3,8 @@
 // the check session works out from the choice. Types only: nothing here runs. Types used by one module (and its
 // callers) live beside it.
 
+import type { Field, Span, XmlNode } from "./xml.ts";
+
 // ---- a song package (package.ts) ----
 
 /** A file of a package, or one given to packageFromFiles: its path from the card root, size, and lazy bytes. */
@@ -100,35 +102,7 @@ export interface CardFs {
 	delete(path: string): Promise<void>;
 }
 
-// ---- the song XML (songxml.ts) ----
-
-/** Where a value sits in the song text (latin1, so string indices are byte offsets). */
-export interface Span {
-	start: number;
-	end: number;
-}
-
-export interface SpanValue extends Span {
-	value: string;
-}
-
-/** An element of the light tree parseXml builds. */
-export interface XmlNode {
-	name: string;
-	start: number;
-	end: number;
-	attrs: Map<string, SpanValue>;
-	children: XmlNode[];
-	text: SpanValue | null;
-	parent: XmlNode | null;
-	contentStart: number;
-	contentEnd: number;
-}
-
-/** A field as an attribute or a child element's text. start -1: an element with no content to write into. */
-export interface Field extends SpanValue {
-	form: "attr" | "element";
-}
+// ---- the song scan (songxml.ts; the XML tree's types are xml.ts's) ----
 
 export type PositionName = "startSamplePos" | "endSamplePos" | "startLoopPos" | "endLoopPos";
 
