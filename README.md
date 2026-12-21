@@ -61,16 +61,19 @@ The details, and the firmware facts the USB code relies on, are in [docs/usb.md]
 
 ## Run it locally
 
-ES modules don't load over `file://`, so serve the folder:
+The page is TypeScript, built into `dist/`. You need Node 22.18 or later:
 
     git clone https://github.com/gismya/deluge-song-optimizer
     cd deluge-song-optimizer
-    python3 -m http.server
+    npm ci
+    npm run build
+    python3 -m http.server -d dist
 
-Open <http://localhost:8000/>. Run the tests with `npm test`; they run on every push too. To try the USB mode without
-a Deluge, open `http://localhost:8000/?fake-deluge=test_package.zip`.
+Open <http://localhost:8000/>. Run the tests with `npm test` and the type check with `npm run typecheck`; they run on
+every push too. To try the USB mode without a Deluge, `npm run build:dev` builds `dist-dev/` with a pretend Deluge in
+it: [docs/development.md](docs/development.md) has the steps.
 
-To add a check, add an entry to `lib/rules.js`. The report and the help page both list the checks from there.
+To add a check, add an entry to `lib/rules.ts`. The report and the help page both list the checks from there.
 [docs/development.md](docs/development.md) covers the test URL, the tests, the output format, adding a check and
 deploying.
 

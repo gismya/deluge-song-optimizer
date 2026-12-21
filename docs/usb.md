@@ -37,10 +37,10 @@ the Deluge…" puts the optimized song and samples back on it. No card swapping.
 
 ## The code
 
-- `lib/sysexfs.js` is the protocol client, over an injected transport (`send(bytes)` plus a message callback; no
+- `lib/sysexfs.ts` is the protocol client, over an injected transport (`send(bytes)` plus a message callback; no
   DOM, no Web MIDI).
-- `packageFromDevice` in `lib/package.js` is the package, and `lib/writeback.js` the write-back.
-- `test/fake_deluge.js` is a fake card that handles the messages as `smsysex.cpp` does.
+- `packageFromDevice` in `lib/package.ts` is the package, and `lib/writeback.ts` the write-back.
+- `test/fake_deluge.ts` is a fake card that handles the messages as `smsysex.cpp` does.
 
 ## Protocol facts the client relies on
 
@@ -75,7 +75,7 @@ From the firmware (paths under `src/deluge/`), not from other clients:
 
 ## Measured
 
-On the desk Deluge, over USB from macOS. It ran `tools/device_run.mjs` through `tools/midi_socket_bridge.py`, on a
+On the desk Deluge, over USB from macOS. It ran `tools/device_run.ts` through `tools/midi_socket_bridge.py`, on a
 Release build of the `generative` branch of gismya/deluge-generative, with the test package's song under
 `SONGS/OPTIMIZER_TEST.XML`:
 

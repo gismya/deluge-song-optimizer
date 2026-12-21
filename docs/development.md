@@ -2,20 +2,41 @@
 
 ## Run it
 
-    python3 -m http.server
+The code is TypeScript (strict). The browser gets it compiled: `npm run build` writes the site to `dist/`, which you
+serve (ES modules don't load over `file://`):
 
-Open <http://localhost:8000/>. ES modules don't load over `file://`. There are no dependencies and no build step.
+    npm ci
+    npm run build
+    python3 -m http.server -d dist
 
-"Try an example song" opens `DEMO`, a made-up song with generated samples, built in the browser (`lib/example.js`).
+Open <http://localhost:8000/>. Build again after a change. Node runs the `.ts` files as they are (type stripping, Node
+22.18 or later), so the tests and the tools in `tools/` need no build.
+
+- `npm run typecheck`: tsc over everything, the tests and tools included (`tsconfig.json`).
+- `npm test`: the tests (`node --test`).
+- `npm run build`: `tools/build_site.ts` empties `dist/`, compiles `app.ts`, `help.ts` and the `lib/` modules they
+  import (`tsconfig.build.json`, no Node types), and copies `index.html`, `help.html`, `style.css` and `_headers` next to
+  them. A new file the pages load as it is goes in its `STATIC` list.
+- `npm run build:dev`: the same into `dist-dev/`, plus the fake Deluge (below).
+
+Relative imports name the `.ts` file (`./lib/zip.ts`); tsc rewrites them to `.js` for the browser. Only erasable syntax
+works under type stripping (no enums, namespaces or parameter properties), and types come in with `import type`.
+The data the modules hand each other is typed in `lib/types.ts`: the package, the scanned song, the analysis, the rules
+table and its findings, the advice groups, the check session, the planner's output and the write-back plan. The SysEx
+messages are typed in `lib/sysexfs.ts`.
+
+"Try an example song" opens `DEMO`, a made-up song with generated samples, built in the browser (`lib/example.ts`).
 It trips every check except "Many sounds" and "Other songs use these samples too".
 
 ## The test URL: `?fake-deluge=<zip>`
 
-    node tools/make_test_package.js test_package.zip --small
+    npm run build:dev
+    node tools/make_test_package.ts dist-dev/test_package.zip --small
+    python3 -m http.server -d dist-dev
     # open http://localhost:8000/?fake-deluge=test_package.zip
 
 This puts a pretend Deluge behind "Connect to the Deluge", with a card that holds the zip's files
-(`tools/fake_midi.js` over `test/fake_deluge.js`), so the USB mode can be tried without hardware.
+(`tools/fake_midi.ts` over `test/fake_deluge.ts`), so the USB mode can be tried without hardware.
 
 - The page fetches the zip relative to itself and swaps Web MIDI for the fake before anything else runs. Any zip laid
   out like a card works.
@@ -24,9 +45,10 @@ This puts a pretend Deluge behind "Connect to the Deluge", with a card that hold
 - Writes go to the fake card in memory. `fakeDeluge.snapshot()` in the console shows it, and a reload starts again
   from the zip.
 - It never sends MIDI clock.
-- `.assetsignore` keeps `tools/` and `test/` off the site, so the flag does nothing there.
+- Only the dev build has the fake: `dist/` has no `tools/` or `test/`, so on the site the flag only logs a warning.
+  `app.ts` imports `tools/fake_midi.js` through a variable, so tsc doesn't compile it into `dist/`.
 
-The test package (`tools/make_test_package.js`; `--small` makes LONG.WAV 200k frames) holds the firmware-saved
+The test package (`tools/make_test_package.ts`; `--small` makes LONG.WAV 200k frames) holds the firmware-saved
 `test/fixtures/kit_song.XML` with generated WAVs, and the example song.
 
 ## Tests
@@ -34,7 +56,7 @@ The test package (`tools/make_test_package.js`; `--small` makes LONG.WAV 200k fr
     npm test
 
 The tests cover pure logic only (`lib/` has no DOM), and GitHub Actions runs them on every push and pull request.
-`test/sysexfs.test.js` and `test/device.test.js` cover the USB mode against the fake Deluge:
+`test/sysexfs.test.ts` and `test/device.test.ts` cover the USB mode against the fake Deluge:
 
 - packing and framing;
 - chunked reads and writes;
@@ -46,8 +68,9 @@ The tests cover pure logic only (`lib/` has no DOM), and GitHub Actions runs the
 
 ### Against real firmware
 
-These run from a checkout of [gismya/deluge-generative](https://github.com/gismya/deluge-generative) with this repo
-at `contrib/song_optimizer`. They use its emulator, its `./dbt` and its USB scripts:
+These run from a checkout of [gismya/deluge-generative](https://github.com/gismya/deluge-generative) with this repo at
+`contrib/song_optimizer`, and use its emulator, its `./dbt` and its USB scripts. They start `node tools/device_run.ts`,
+so the Node there needs type stripping (22.18 or later):
 
     # delugemu (a ./dbt build release; takes an emulator slot). Over the DIN port: with the pinned delugemu
     # (nightly-20261102-23d1e74) the firmware's USB-MIDI output reaches the host but nothing sent to it arrives, so
@@ -55,12 +78,13 @@ at `contrib/song_optimizer`. They use its emulator, its `./dbt` and its USB scri
     python3 contrib/song_optimizer/tools/emu_usb_check.py --firmware $PWD/build/Release/deluge.elf --work /tmp/sopt-emu
     # the Deluge on the desk (shared lock; writes only SONGS/OPTIMIZER_TEST*.XML and SAMPLES/OPTIMIZER_TEST/, then
     # deletes them)
-    ./dbt exec "python3 contrib/song_optimizer/tools/midi_socket_bridge.py -- node contrib/song_optimizer/tools/device_run.mjs --socket {sock} --seed --cleanup --measure-read"
+    ./dbt exec "python3 contrib/song_optimizer/tools/midi_socket_bridge.py -- node contrib/song_optimizer/tools/device_run.ts --socket {sock} --seed --cleanup --measure-read"
 
 ## Adding a check
 
-Each check is one entry in the `RULES` table in `lib/rules.js`, and nothing else needs adding. The comment at the top
-of that file describes the fields:
+Each check is one entry in the `RULES` table in `lib/rules.ts`, and nothing else needs adding. The comment at the top
+of that file describes the fields, and `lib/types.ts` types them (`Rule`, a union by `kind`; what `detect` returns is
+`ErrorDetected`, `FixDetected` or `AdviceDetected`), so `npm run typecheck` says when an entry or a finding misses one:
 
 - `id`, `kind` (`error`, `fix` or `advice`) and `title`;
 - `gist`, a dozen words, and `when`, what makes it fire;
@@ -78,17 +102,17 @@ goes above "Voice priority", which reads its findings (a test checks).
 
 A fix finding adds `apply(op)`. An advice finding about one sound names it, `sound: i`, and one a fix takes care of
 alone names that fix's rule, `solvedBy` (its ticked fix on the finding's `file`). The report and `help.html` both
-render from this table, and a test checks every rule has its help fields. Make the example song (`lib/example.js`)
+render from this table, and a test checks every rule has its help fields. Make the example song (`lib/example.ts`)
 trip a new rule.
 
-`lib/report.js` turns the findings, the sound records and the ticked fixes into the advice cards the page shows:
+`lib/report.ts` turns the findings, the sound records and the ticked fixes into the advice cards the page shows:
 `adviceGroups(findings, records, selected)` gives one group per check in table order, each case solved or not, the
-solved groups last, and how many findings it left out because their sound doesn't play. `app.js` only renders it.
+solved groups last, and how many findings it left out because their sound doesn't play. `app.ts` only renders it.
 
 ## The check session
 
-`lib/session.js` holds one checked song: `checkSession(pkg, analysis, {reserved})` runs the rules and owns the choice
-of fixes, and everything that follows from that choice comes from it. `app.js` keeps no copy of these rules: it
+`lib/session.ts` holds one checked song: `checkSession(pkg, analysis, {reserved})` runs the rules and owns the choice
+of fixes, and everything that follows from that choice comes from it. `app.ts` keeps no copy of these rules: it
 renders from the session and hands it each change.
 
 - The choice: `isTicked(id)`, `tick(id, on)`, the replace options (`replace`, `setReplace`). The boxes start as the
@@ -107,17 +131,17 @@ The planner exports the decisions the session needs, and uses them itself: `newS
 converted to), `convertedSize` (the size it's written at) and `replacesOriginal` (a WAV keeps its name with "Replace the
 original samples"; an AIFF doesn't). `reserved` is the page's: the song names it zipped or wrote over USB, for the
 whole card, so the session reads the live set. The USB write sequence (write, refresh the listing, record the name, a
-stale result) stays in `app.js`.
+stale result) stays in `app.ts`.
 
 `analyze` sets `analysis.onCard` (the package is the card, over USB), which "Missing sample" words its message by.
 Nothing else adds to an analysis once it's made.
 
 The settings come from the sound and from each clip that plays it: a synth clip's `soundParams`, a kit row's `noteRow`
 `soundParams`. That includes automation in either of the firmware's param forms (`0x` + value + nodes on 1.3, `1:` +
-value + offsets on 1.4; `paramValues` in `lib/songxml.js`). A rule takes the setting's heaviest value. A synth's
+value + offsets on 1.4; `paramValues` in `lib/songxml.ts`). A rule takes the setting's heaviest value. A synth's
 arpeggiator is read from its clips, where the firmware keeps it.
 
-What a sound does in the song has one answer, its record: `soundRecords(analysis)[i]` in `lib/load.js`, for
+What a sound does in the song has one answer, its record: `soundRecords(analysis)[i]` in `lib/load.ts`, for
 `analysis.sounds[i]`. Read it instead of working it out from the clips again:
 
 - `plays`: a clip plays a note of it. A muted row plays nothing (`model/note/note_row.cpp:2153`).
@@ -128,7 +152,7 @@ What a sound does in the song has one answer, its record: `soundRecords(analysis
   kits.
 
 The page reads the same record. It leaves a sound that doesn't play out of the advice cards (`leftOut` in
-`lib/rules.js`, used by `lib/report.js` and "Voice priority"), so a rule that names `sound` doesn't need to check
+`lib/rules.ts`, used by `lib/report.ts` and "Voice priority"), so a rule that names `sound` doesn't need to check
 `plays` itself.
 
 ## What the output is
@@ -145,7 +169,7 @@ The page reads the same record. It leaves a sound that doesn't play out of the a
 - Experimental, off by default and a choice per song: "Replace the original song" writes the song under its own name.
   "Replace the original samples" keeps each converted WAV's name; an AIFF still gets a new `.wav` name. A replaced,
   resampled sample has its points moved in this song only.
-- The song XML is never re-serialized. The scanner (`lib/songxml.js`) records each value's byte span and the planner
+- The song XML is never re-serialized. The scanner (`lib/songxml.ts`) records each value's byte span and the planner
   splices new values in, so every other byte stays as the firmware wrote it: raw `&`, CP437 names, element or
   attribute form, several top-level elements.
 - Every written WAV is format tag 1, 16-bit (24 if the depth wasn't reduced), 1-2 channels. It has `fmt `, then
@@ -158,13 +182,12 @@ The page reads the same record. It leaves a sound that doesn't play out of the a
 
 The page is a Cloudflare Worker with static assets only: there's no Worker code, so nothing runs server-side.
 
-- `wrangler.jsonc` names it.
-- `.assetsignore` keeps `test/`, `tools/`, `docs/` and the README off the site.
+- `wrangler.jsonc` names it and serves `dist/`, which holds only the built site.
 - `_headers` sets a strict Content-Security-Policy plus `Permissions-Policy: midi=(self)`.
 
-HTTPS is what lets Web MIDI with SysEx work. To publish (after `npx wrangler login` to the account):
+HTTPS is what lets Web MIDI with SysEx work. To publish (after `npx wrangler login` to the account), build, then deploy:
 
-    npx wrangler deploy
+    npm run build && npx wrangler deploy
 
 ## Not done yet
 
