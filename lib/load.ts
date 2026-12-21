@@ -328,6 +328,13 @@ function simulateAll(a: VoiceSource, records: SoundRecord[]): Worked {
  */
 export const soundRecords = (a: VoiceSource): SoundRecord[] => work(a).sounds;
 
+/** The record of one of the analysis's sounds (soundRecords). */
+export function recordOf(a: VoiceSource, sound: Sound): SoundRecord {
+	const r = work(a).sounds[a.sounds.indexOf(sound)];
+	if (!r) throw new Error(`${sound.name} isn't one of the analysis's sounds.`);
+	return r;
+}
+
 /**
  * estimateVoices(analysis) -> {sounds, sections: [{section, avg, peak, sounds}], busiest} or null when the song has no
  * tempo. sounds: soundRecords(analysis), then one entry per audio clip ({name, audioClip: true, avg: 1, peak: 1}). A

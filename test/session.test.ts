@@ -5,7 +5,8 @@ import { analyze, otherSongUsers } from "../lib/analyze.ts";
 import { exampleFiles } from "../lib/example.ts";
 import { checkSession } from "../lib/session.ts";
 import { makeWav, chunk, smplBody, stereoNoise, fromLatin1, must } from "./helpers.ts";
-import type { DevicePackage, Package } from "../lib/types.ts";
+import { RULES } from "../lib/rules.ts";
+import type { DevicePackage, Package, Rule } from "../lib/types.ts";
 
 const mem = (files: Record<string, string | Uint8Array>) =>
 	packageFromFiles(
@@ -72,13 +73,13 @@ test("the fixes start ticked as the rules say; a format fix comes with any other
 	// Hat float.wav: 16-bit and format fixes. Untick both: the format fix comes back while 16-bit is ticked.
 	const [bits, format] = [hat("F-bits"), hat("F-format")];
 	assert.ok(bits && format);
-	assert.ok(s.isImplied(format));
+	assert.ok(s.isImplied(format.id));
 	s.tick(format.id, false);
 	assert.ok(s.isTicked(format.id), "an implied fix stays ticked");
 	s.tick(bits.id, false);
 	assert.ok(!s.isTicked(bits.id));
 	assert.ok(s.isTicked(format.id), "unticking the other fix doesn't untick the format fix");
-	assert.ok(!s.isImplied(format));
+	assert.ok(!s.isImplied(format.id));
 	s.tick(format.id, false);
 	assert.ok(!s.isTicked(format.id), "on its own it can be unticked");
 	s.tick(bits.id, true);
@@ -132,8 +133,8 @@ test("the replace options: the samples the planner replaces, and what that does"
 	assert.deepEqual([...e.samples].sort(), [...replaced].sort());
 	assert.ok(!e.samples.includes("SAMPLES/DEMO/Pad R&B.aif"), "an AIFF gets a new name, so its original stays");
 	assert.ok(out.changes.some((c) => c.from === "SAMPLES/DEMO/Pad R&B.aif" && /_OPT_[0-9A-F]{8}\.wav$/.test(c.to)));
-	assert.deepEqual(e.resampled, ["SONGS/DEMO/DEMO_Perc_Clap.wav", "SAMPLES/DEMO/Loop 48k.wav"].filter((p) => e.samples.includes(p)));
-	assert.ok(e.resampled.length);
+	assert.deepEqual(e.samples, ["SONGS/DEMO/DEMO_Perc_Clap.wav", "SAMPLES/DEMO/Loop 48k.wav", "SAMPLES/DEMO/Kick left.wav", "SAMPLES/DEMO/Hat float.wav", "SAMPLES/DEMO/Snare.wav"]);
+	assert.deepEqual(e.resampled, ["SONGS/DEMO/DEMO_Perc_Clap.wav", "SAMPLES/DEMO/Loop 48k.wav"]);
 	assert.deepEqual(e.soundChanged, ["SAMPLES/DEMO/Kick left.wav"]);
 	assert.equal(e.otherSongs, null, "unknown until the other songs are read");
 });
@@ -155,7 +156,7 @@ test("reading the other songs adds who else uses the samples and keeps the choic
 	assert.notEqual(s.summary(), before, "worked out again");
 	const shared = s.findings.filter((f) => f.rule === "A-shared");
 	assert.deepEqual(shared.map((f) => f.file), ["SAMPLES/k.wav"]);
-	assert.deepEqual([...must(s.otherUsers?.get("SAMPLES/k.wav"))], ["SONGS/B.XML"]);
+	assert.deepEqual(s.summary().shared, ["SAMPLES/k.wav"]);
 	assert.ok(s.summary().advice.some((g) => g.rule === "A-shared"));
 	s.setReplace({ replaceSamples: true });
 	assert.deepEqual(s.replaceEffects().otherSongs, ["SONGS/B.XML"]);
@@ -165,6 +166,10 @@ test("the summary: what the ticked fixes do, and what's left over", async () => 
 	const s = await example();
 	const sum = s.summary();
 	assert.equal(s.summary(), sum, "worked out once per choice");
+	assert.equal(s.replaceEffects(), s.replaceEffects(), "so are the replace effects");
+	assert.deepEqual(sum.errors.map((f) => f.rule), ["E-missing", "E-unloadable"]);
+	assert.equal(sum.soundChanging, 0);
+	assert.equal(sum.shared, null, "unknown until the other songs are read");
 	assert.deepEqual(sum.restored, ["SAMPLES/DEMO/Snare.wav"]);
 	assert.ok(!sum.lighter.includes("SAMPLES/DEMO/Snare.wav"));
 	assert.deepEqual(sum.left, { missing: 1, stuck: 0, unticked: 0 });
@@ -199,4 +204,45 @@ test("a song without a tempo still leaves out the sounds no clip plays", async (
 		["A-unison"],
 	);
 	assert.deepEqual(s.summary().advice, [], "no card: the page says nothing stands out, not “Change these” over an empty list");
+});
+
+test("other songs read, none shares a sample: no other songs, and nothing shared", async () => {
+	const files = {
+		"SONGS/A.XML": synthSong(["SAMPLES/k.wav"]),
+		"SONGS/B.XML": synthSong(["SAMPLES/other.wav"]),
+		"SAMPLES/k.wav": dual(),
+		"SAMPLES/other.wav": dual(),
+	};
+	const s = await open(files, "SONGS/A.XML");
+	s.setReplace({ replaceSamples: true });
+	assert.equal(s.replaceEffects().otherSongs, null);
+	s.setOtherUsers(await otherSongUsers(s.pkg, s.analysis));
+	assert.deepEqual(s.replaceEffects().samples, ["SAMPLES/k.wav"]);
+	assert.deepEqual(s.replaceEffects().otherSongs, []);
+	assert.deepEqual(s.summary().shared, []);
+});
+
+test("reading the other songs: a fix that only then appears starts as the rules say; the rest keep their ticks", async () => {
+	// a table with a fix that fires only once the other songs are known, ticked by default
+	const late: Rule = {
+		id: "F-bits",
+		kind: "fix",
+		title: "Late",
+		gist: "a fix that waits for the other songs.",
+		when: "Once the other songs are read, for a test.",
+		ticked: true,
+		cite: "test",
+		detect: (a, _earlier, { otherUsers }) =>
+			otherUsers ? [...a.files.values()].map((f) => ({ file: f.path, label: "late", message: "", saves: [], changesSound: false, defaultOn: true, apply: () => {} })) : [],
+	};
+	const rules = [...RULES.filter((r) => r.id !== "F-bits"), late];
+	const files = { "SONGS/A.XML": synthSong(["SAMPLES/k.wav"]), "SAMPLES/k.wav": dual() };
+	const pkg = mem(files);
+	const s = checkSession(pkg, await analyze(pkg, "SONGS/A.XML", noYield), { rules });
+	const mono = must(s.fixes.find((f) => f.rule === "F-mono-safe"));
+	s.tick(mono.id, false);
+	assert.ok(!s.fixes.some((f) => f.rule === "F-bits"));
+	s.setOtherUsers(new Map());
+	assert.ok(!s.isTicked(mono.id), "unticked before, unticked after");
+	assert.ok(s.isTicked(must(s.fixes.find((f) => f.rule === "F-bits")).id), "the new fix starts ticked, as its defaultOn says");
 });

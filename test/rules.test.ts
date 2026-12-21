@@ -4,8 +4,9 @@ import { runRules, RULES } from "../lib/rules.ts";
 import { parseXml } from "../lib/songxml.ts";
 import { parseAudio } from "../lib/audio.ts";
 import { soundRecords } from "../lib/load.ts";
+import { adviceGroups } from "../lib/report.ts";
 import { must } from "./helpers.ts";
-import type { AdviceFinding, Analysis, AnalysisFile, AudioClipInfo, AudioInfo, ClipInfo, Finding, ResolvedRef, Sound, XmlNode } from "../lib/types.ts";
+import type { AdviceFinding, Analysis, AnalysisFile, AudioClipInfo, AudioInfo, ClipInfo, Finding, ResolvedRef, Rule, Sound, XmlNode } from "../lib/types.ts";
 
 const node = (xml: string): XmlNode => parseXml(xml).roots[0];
 
@@ -185,7 +186,7 @@ test("every rule has its help lines (help.html)", () => {
 	}
 });
 
-test("filters on: sounds with notes, open filters first (Y-only first of all), Drive left to its own card", () => {
+test("filters on: open filters first (Y-only first of all), Drive left to its own card; the card leaves a silent sound out", () => {
 	const played: ClipInfo[] = [{ section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] }];
 	const a = analysis([
 			sound("SET", { filters: { lpf: "set", hpf: null }, clips: played }),
@@ -195,13 +196,17 @@ test("filters on: sounds with notes, open filters first (Y-only first of all), D
 			sound("SILENT", { filters: { lpf: "set", hpf: null }, clips: [] }),
 			sound("Y", { filters: { lpf: "expression", hpf: null }, clips: played }),
 	]);
-	const got = advice(runRules(a), "A-filters").map((f) => [f.subject, f.detail]);
-	assert.deepEqual(got, [
+	const findings = runRules(a);
+	assert.deepEqual(advice(findings, "A-filters").map((f) => [f.subject, f.detail]), [
 		["Y", "LPF (open, kept on only by the Y cable)"],
 		["MORPH", "HPF (open, kept on by MORPH)"],
 		["SET", "LPF"],
 		["CABLE", "LPF (open, kept on by a cable), HPF"],
+		["SILENT", "LPF"],
 	]);
+	const card = must(adviceGroups(findings, soundRecords(a), new Set()).find((g) => g.rule === "A-filters"));
+	assert.deepEqual(card.items.map((i) => i.finding.subject), ["Y", "MORPH", "SET", "CABLE"]);
+	assert.equal(card.silent, 1, "SILENT has no notes: left out, and counted");
 });
 
 test("audio clip stretched in real time: by rate, transpose or a length that doesn't fit the tempo", () => {
@@ -266,15 +271,15 @@ test("a row whose notes are all muted: not a row with no notes, but the filters 
 	const clip = (muted: boolean, notes: ClipInfo["rows"][number]["notes"]): ClipInfo => ({ section: 0, length: 96, rows: [{ length: null, muted, notes }] });
 	const kit = node("<kit/>");
 	const row = (name: string, clips: ClipInfo[]) => sound(name, { inKit: true, kitNode: kit, kitName: "808", filters: { lpf: "set", hpf: null }, clips });
-	const findings = runRules(analysis([row("KICK", [clip(false, [[0, 24]])]), row("RIM", [clip(true, [[0, 24]])]), row("COWB", [clip(false, [])])]));
+	const a = analysis([row("KICK", [clip(false, [[0, 24]])]), row("RIM", [clip(true, [[0, 24]])]), row("COWB", [clip(false, [])])]);
+	const findings = runRules(a);
 	assert.deepEqual(
 		advice(findings, "A-unused-rows").map((f) => f.detail),
 		["1 of 3 rows: COWB"],
 	);
-	assert.deepEqual(
-		advice(findings, "A-filters").map((f) => f.subject),
-		["KICK"],
-	);
+	const card = must(adviceGroups(findings, soundRecords(a), new Set()).find((g) => g.rule === "A-filters"));
+	assert.deepEqual(card.items.map((i) => i.finding.subject), ["KICK"]);
+	assert.equal(card.silent, 2);
 });
 
 test("unison: the stereo files are the sound's own, even when another sound has the same name", () => {
@@ -385,4 +390,12 @@ test("voice priority: many sounds, a heavy check about the song and no sound, is
 	const findings = runRules(analysis(sounds));
 	assert.equal(advice(findings, "A-many-sounds").length, 1);
 	assert.equal(advice(findings, "A-priority").length, 1, "no sound plays, but A-many-sounds is about the song");
+});
+
+test("voice priority reads `heavy` from the table runRules runs", () => {
+	const playing: Partial<Sound> = { clips: [{ section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] }] };
+	const a = analysis([sound("BASS", { unison: 2, ...playing }), sound("PAD", playing)]);
+	const light = RULES.map((r): Rule => (r.kind === "advice" && r.id === "A-unison" ? { ...r, heavy: false } : r));
+	assert.equal(advice(runRules(a), "A-priority").length, 1);
+	assert.equal(advice(runRules(a, { rules: light }), "A-priority").length, 0, "unison isn't heavy in this table");
 });

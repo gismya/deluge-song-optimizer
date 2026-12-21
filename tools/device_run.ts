@@ -16,8 +16,7 @@ import { writeFileSync, appendFileSync } from "node:fs";
 import { SysexFs, SysexFramer, DIN_OPTIONS } from "../lib/sysexfs.ts";
 import { packageFromDevice } from "../lib/package.ts";
 import { analyze, otherSongUsers } from "../lib/analyze.ts";
-import { runRules } from "../lib/rules.ts";
-import { buildOptimized } from "../lib/planner.ts";
+import { checkSession } from "../lib/session.ts";
 import { writePlan, writeToDevice } from "../lib/writeback.ts";
 import { buildTestPackage } from "./make_test_package.ts";
 import type { SessionInfo, SysexFsOptions, Transport } from "../lib/sysexfs.ts";
@@ -189,19 +188,20 @@ async function main() {
 		summary.analyze = { files: a.files.size, bytesRead: pkg.stats.bytes, seconds: secs(t), sampleBytes: [...a.files.values()].reduce((n, f) => n + f.size, 0) };
 		log(`analyzed: ${a.files.size} samples, read ${pkg.stats.bytes} bytes in ${secs(t).toFixed(1)} s`);
 
-		let otherUsers = null;
+		// the page's sequence: a session with its default fixes (and the format fixes they imply), the other songs, a build
+		// of the new files only
+		const session = checkSession(pkg, a);
 		if (!flag("--no-others")) {
 			t = Date.now();
 			const b0 = pkg.stats.bytes;
-			otherUsers = await otherSongUsers(pkg, a);
+			const otherUsers = await otherSongUsers(pkg, a);
+			session.setOtherUsers(otherUsers);
 			summary.others = { songs: pkg.songs.length - 1, bytes: pkg.stats.bytes - b0, seconds: secs(t), shared: [...otherUsers].map(([k, v]) => [k, [...v]]) };
 		}
-		const findings = runRules(a, { otherUsers });
-		summary.findings = findings.map((f) => f.id);
-		const selected = new Set(findings.filter((f) => f.defaultOn).map((f) => f.id));
+		summary.findings = session.findings.map((f) => f.id);
 		t = Date.now();
 		const b1 = pkg.stats.bytes;
-		const out = await buildOptimized(pkg, a, findings, selected, { includeUnchanged: false });
+		const out = await session.build({ includeUnchanged: false });
 		summary.optimize = { bytesRead: pkg.stats.bytes - b1, seconds: secs(t), songName: out.songName };
 		const plan = writePlan(pkg, out);
 		const bytes = plan.files.reduce((n, f) => n + f.data.length, 0);

@@ -445,9 +445,11 @@ export interface FileOp {
 	fixes: FixFinding[];
 }
 
-/** What a rule's detect() knows beside the analysis: which other songs use its files, null until read. */
+/** What a rule's detect() knows beside the analysis: which other songs use its files (null until read), and the table
+ * runRules runs. */
 export interface RuleContext {
 	otherUsers: OtherUsers | null;
+	rules: readonly Rule[];
 }
 
 /** What an error rule finds. technical: the firmware's reason. */
@@ -558,23 +560,23 @@ export type Rule = ErrorRule | FixRule | AdviceRule;
 // ---- the advice cards (report.ts) ----
 
 export interface AdviceItem {
-	finding: AdviceFinding;
+	readonly finding: AdviceFinding;
 	/** The title of its solvedBy fix when that's ticked for its file (it takes care of it), else null. */
-	solvedByFix: string | null;
+	readonly solvedByFix: string | null;
 	/** A stereo file it plays has no ticked mono fix. */
-	stillStereo: boolean;
+	readonly stillStereo: boolean;
 }
 
 /** One card: an advice rule's findings. silent: findings left out because their sound doesn't play. */
 export interface AdviceGroup {
-	rule: string;
-	title: string;
-	gist: string | null;
-	why: string | null;
-	learnMore: LearnMore | null;
-	items: AdviceItem[];
-	silent: number;
-	solved: boolean;
+	readonly rule: string;
+	readonly title: string;
+	readonly gist: string | null;
+	readonly why: string | null;
+	readonly learnMore: LearnMore | null;
+	readonly items: readonly AdviceItem[];
+	readonly silent: number;
+	readonly solved: boolean;
 }
 
 // ---- the planner (planner.ts) ----
@@ -651,36 +653,42 @@ export interface LeftOver {
 	unticked: number;
 }
 
-/** What follows from the choice of fixes. before, after: the samples' total size now and once converted. */
+/**
+ * What follows from the choice of fixes (session.ts summary). before, after: the samples' total size now and once
+ * converted. changesSound: how the ticked fixes change the sound, once each; soundChanging: how many of them do.
+ * shared: the files other songs use too ("Other songs use these samples too"), null until the other songs are read.
+ */
 export interface SessionSummary {
-	ticked: FixFinding[];
-	restored: string[];
-	lighter: string[];
-	changesSound: string[];
-	before: number;
-	after: number;
-	left: LeftOver;
-	advice: AdviceGroup[];
+	readonly ticked: readonly FixFinding[];
+	readonly restored: readonly string[];
+	readonly lighter: readonly string[];
+	readonly changesSound: readonly string[];
+	readonly soundChanging: number;
+	readonly before: number;
+	readonly after: number;
+	readonly errors: readonly ErrorFinding[];
+	readonly left: Readonly<LeftOver>;
+	readonly advice: readonly AdviceGroup[];
+	readonly shared: readonly string[] | null;
 }
 
 /** What the replace options would do. otherSongs: null until the other songs are read. */
 export interface ReplaceEffects {
-	samples: string[];
-	resampled: string[];
-	soundChanged: string[];
-	otherSongs: string[] | null;
+	readonly samples: readonly string[];
+	readonly resampled: readonly string[];
+	readonly soundChanged: readonly string[];
+	readonly otherSongs: readonly string[] | null;
 }
 
-/** One checked song: its findings and the musician's choice of fixes (session.ts). */
+/** One checked song: its findings and the musician's choice of fixes (session.ts). What it returns is its own. */
 export interface CheckSession {
 	readonly pkg: Package;
 	readonly analysis: Analysis;
-	readonly findings: Finding[];
-	readonly fixes: FixFinding[];
-	readonly otherUsers: OtherUsers | null;
+	readonly findings: readonly Finding[];
+	readonly fixes: readonly FixFinding[];
 	readonly replace: ReplaceOptions;
 	isTicked(id: string): boolean;
-	isImplied(f: Finding): boolean;
+	isImplied(id: string): boolean;
 	tick(id: string, on: boolean): void;
 	setReplace(choice?: Partial<ReplaceOptions>): void;
 	setOtherUsers(map: OtherUsers): void;

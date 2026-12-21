@@ -589,7 +589,7 @@ function choiceChanged(): void {
 function renderReport(): void {
 	const pkg = opened();
 	const session = checked();
-	const errors = session.findings.filter((f) => f.kind === "error");
+	const { errors, advice } = session.summary();
 	const fixes = session.fixes;
 	const sections: (Node | Node[] | null)[] = [h("div", { id: "verdict" })];
 	if (errors.length) sections.push(h("h3", {}, "Problems"), findingList(errors));
@@ -610,7 +610,7 @@ function renderReport(): void {
 	if (pkg.device) sections.push(otherSongsOffer(pkg));
 	sections.push(h("h3", {}, "Settings to look at on the Deluge"));
 	sections.push(
-		session.summary().advice.length
+		advice.length
 			? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })]
 			: h("p", { class: "muted" }, "Nothing stands out."),
 	);
@@ -765,7 +765,7 @@ function renderVerdict(): void {
 	const pkg = opened();
 	const session = checked();
 	const fixes = session.fixes;
-	const { ticked, restored, lighter, changesSound, before, after, left } = session.summary();
+	const { restored, lighter, changesSound, soundChanging, before, after, left, ticked } = session.summary();
 	const { missing, stuck, unticked } = left;
 	const advice = openGroups().length;
 	const soundChanges = changesSound.length > 0;
@@ -784,7 +784,7 @@ function renderVerdict(): void {
 	const bullets: HTMLLIElement[] = [];
 	if (soundChanges)
 		bullets.push(
-			h("li", { class: "warn" }, `You ticked ${ticked.filter((f) => f.changesSound).length === 1 ? "a fix that changes" : "fixes that change"} the sound: ${joinAnd(changesSound)}.`),
+			h("li", { class: "warn" }, `You ticked ${soundChanging === 1 ? "a fix that changes" : "fixes that change"} the sound: ${joinAnd(changesSound)}.`),
 		);
 	if (unticked) bullets.push(h("li", { class: "bad" }, `${plural(unticked, "sample")} won't play unless you tick “Re-save as a standard WAV” for ${it(unticked)}.`));
 	if (stuck) bullets.push(h("li", { class: "bad" }, `${plural(stuck, "sample")} won't play, and this page can't fix ${it(stuck)}: see Problems.`));
@@ -833,11 +833,11 @@ function renderVerdict(): void {
 
 const SAVES: Record<Saving, string> = { CPU: "CPU", RAM: "memory", SD: "SD card reads" };
 const SAVINGS: Saving[] = ["CPU", "RAM", "SD"]; // SAVES's keys, in its order
-const joinAnd = (a: string[]): string => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
+const joinAnd = (a: readonly string[]): string => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`);
 const fixOrder = (f: FixFinding) => (f.restores ? 0 : f.defaultOn ? 1 : 2);
 
 /** The fixes, one box per sample, each fix a checkbox with a short label. */
-function fixGroups(fixes: FixFinding[]): HTMLFieldSetElement[] {
+function fixGroups(fixes: readonly FixFinding[]): HTMLFieldSetElement[] {
 	const session = checked();
 	const byFile = new Map<string, FixFinding[]>();
 	for (const f of fixes) {
@@ -882,7 +882,7 @@ function fixGroups(fixes: FixFinding[]): HTMLFieldSetElement[] {
 
 function fixOption(f: FixFinding, rerender: (focusId?: string) => void): HTMLLabelElement {
 	const session = checked();
-	const implied = session.isImplied(f);
+	const implied = session.isImplied(f.id);
 	const tags: HTMLSpanElement[] = [];
 	if (f.restores) tags.push(h("span", { class: "tag restores" }, "makes it play"));
 	if (f.changesSound) tags.push(h("span", { class: "tag sound" }, f.changesSound));
@@ -906,7 +906,7 @@ function fixOption(f: FixFinding, rerender: (focusId?: string) => void): HTMLLab
 	);
 }
 
-function whyDetails(fixes: FixFinding[]): HTMLDetailsElement {
+function whyDetails(fixes: readonly FixFinding[]): HTMLDetailsElement {
 	const rules = [...new Map(fixes.map((f) => [f.rule, f])).values()].filter((f) => f.why);
 	return h(
 		"details",
@@ -920,7 +920,7 @@ function whyDetails(fixes: FixFinding[]): HTMLDetailsElement {
 	);
 }
 
-function findingList(items: Finding[], extra: (f: Finding) => Child = () => null, cls: (f: Finding) => string = () => ""): HTMLUListElement {
+function findingList(items: readonly Finding[], extra: (f: Finding) => Child = () => null, cls: (f: Finding) => string = () => ""): HTMLUListElement {
 	return h(
 		"ul",
 		{ class: "findings" },
@@ -942,12 +942,12 @@ function otherSongsOffer(pkg: DevicePackage): HTMLElement | null {
 	const current = checked();
 	const others = pkg.songs.filter((s) => s !== current.analysis.songPath);
 	if (!others.length) return null;
-	if (current.otherUsers) {
-		const shared = current.findings.some((f) => f.rule === "A-shared");
+	const { shared } = current.summary();
+	if (shared) {
 		return h(
 			"p",
 			{ class: "muted", id: "others-result", tabindex: "-1" },
-			shared
+			shared.length
 				? "Other songs that use these samples are listed under Settings below. They aren't changed."
 				: "No other song on the card uses these samples.",
 		);
@@ -1016,7 +1016,7 @@ function samplesDetails(): HTMLDetailsElement {
 	const files = [...a.files.values()];
 	const sampleBytes = files.reduce((n, f) => n + f.size, 0);
 	const kitRows = a.sounds.filter((s) => s.inKit).length;
-	const missing = session.findings.filter((f) => f.rule === "E-missing").length;
+	const { missing } = session.summary().left;
 	const stat = (label: string, value: string, ...more: Child[]) => h("div", {}, h("dt", {}, label), h("dd", {}, value), ...more.map((m) => h("div", { class: "sub" }, m)));
 	const stats = h(
 		"dl",

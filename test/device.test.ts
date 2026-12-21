@@ -8,14 +8,13 @@ import { packageFromDevice, packageFromFiles } from "../lib/package.ts";
 import { analyze, otherSongUsers, HEAD_BYTES } from "../lib/analyze.ts";
 import { runRules } from "../lib/rules.ts";
 import type { Analysis } from "../lib/types.ts";
-import { buildOptimized } from "../lib/planner.ts";
 import { writePlan, writeToDevice } from "../lib/writeback.ts";
 import { scanSong } from "../lib/songxml.ts";
 import { buildTestPackage } from "../tools/make_test_package.ts";
 import { FakeDeluge } from "./fake_deluge.ts";
 import { latin1, must, makeWav, chunk, smplBody, stereoNoise } from "./helpers.ts";
 import { checkSession } from "../lib/session.ts";
-import type { Finding, WriteFailure } from "../lib/types.ts";
+import type { WriteFailure } from "../lib/types.ts";
 
 const SONG = "SONGS/KITSONG.XML";
 const ascii = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -31,8 +30,6 @@ function card() {
 	files["SYNTHS/SYNT000.XML"] = ascii("<sound/>");
 	return files;
 }
-
-const selectDefaults = (findings: Finding[]) => new Set(findings.filter((f) => f.defaultOn).map((f) => f.id));
 
 test("device package: lists SONGS/ with subfolders, reads headers first, then only the stereo files whole", async () => {
 	const files = card();
@@ -70,18 +67,24 @@ test("end to end on the fake card: analyze -> optimize -> write back; the card g
 	const pkg = await packageFromDevice(fs);
 	const a = await analyze(pkg, SONG);
 
+	// the page's sequence: a session with its default fixes, the other songs read, then a build of the new files only
+	const s = checkSession(pkg, a);
 	// other songs on the card that use a sample this song converts
 	const otherUsers = await otherSongUsers(pkg, a);
 	assert.deepEqual([...otherUsers.keys()], ["SAMPLES/MONOTEST/KICK.WAV"]);
-	const findings = runRules(a, { otherUsers });
-	const shared = findings.filter((f) => f.rule === "A-shared");
+	s.setOtherUsers(otherUsers);
+	const shared = s.findings.filter((f) => f.rule === "A-shared");
 	assert.equal(shared.length, 1);
-	assert.match(shared[0].message, /KICK\.WAV is also used by OTHER\./);
+	assert.match(must(shared[0]).message, /KICK\.WAV is also used by OTHER\./);
 
-	const selected = selectDefaults(findings);
 	const readBefore = pkg.stats.bytes;
-	const out = await buildOptimized(pkg, a, findings, selected, { includeUnchanged: false });
-	assert.equal(out.songName, "SONGS/KITSONG OPT2.XML", "KITSONG OPT is taken on the card");
+	assert.equal(s.songName(), "SONGS/KITSONG OPT2.XML", "KITSONG OPT is taken on the card");
+	const out = await s.build({ includeUnchanged: false });
+	assert.equal(out.songName, s.songName());
+	// the size the page shows for each converted file, from a header read over USB, is the size written
+	const converted = out.changes.filter((c) => c.fixes.length);
+	assert.ok(converted.length >= 3);
+	for (const c of converted) assert.equal(s.sizeOf(c.from), must(out.entries.find((e) => e.name === c.to)).data.length, c.from);
 	assert.ok(!out.entries.some((e) => e.name === "SAMPLES/MONOTEST/LONG.WAV"), "unchanged samples aren't read or written");
 	const plan = writePlan(pkg, out);
 	assert.equal(plan.files.at(-1)?.path, out.songName, "the song goes last");
@@ -117,7 +120,8 @@ test("end to end on the fake card: analyze -> optimize -> write back; the card g
 	pkg.forget("SAMPLES/MONOTEST");
 	await pkg.listDir("SONGS");
 	await pkg.listDir("SAMPLES/MONOTEST");
-	const again = await buildOptimized(pkg, a, findings, selected, { includeUnchanged: false });
+	assert.equal(s.songName(), "SONGS/KITSONG OPT3.XML", "the next name is past the song just written");
+	const again = await s.build({ includeUnchanged: false });
 	const plan2 = writePlan(pkg, again);
 	assert.deepEqual(plan2.files.map((f) => f.path), ["SONGS/KITSONG OPT3.XML"]);
 	assert.equal(plan2.reused.length, opt.length);
@@ -175,9 +179,9 @@ test("experimental: replace the original song and samples (WAVs keep their names
 	const before = dev.snapshot();
 	const fs = new SysexFs(dev.transport(), { timeoutMs: 200 });
 	const pkg = await packageFromDevice(fs);
-	const a = await analyze(pkg, SONG);
-	const findings = runRules(a);
-	const out = await buildOptimized(pkg, a, findings, selectDefaults(findings), { includeUnchanged: false, replaceSong: true, replaceSamples: true });
+	const s = checkSession(pkg, await analyze(pkg, SONG));
+	s.setReplace({ replaceSong: true, replaceSamples: true });
+	const out = await s.build({ includeUnchanged: false });
 	assert.equal(out.songName, SONG, "the song keeps its name");
 	const converted = out.entries.filter((e) => e.kind === "converted");
 	assert.ok(converted.length >= 3 && converted.every((e) => e.replaces === e.name && !/_OPT_/.test(e.name)), converted.map((e) => e.name).join());

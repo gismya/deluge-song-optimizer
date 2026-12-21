@@ -6,7 +6,8 @@
 //   help.html list the checks in this order, so put a new advice rule where its weight is.
 //   `heavy` (advice): a setting heavy enough that voice PRIORITY matters (A-priority). `earlier`: the findings of the
 //   rules above this one in the table, for a rule that builds on them (A-priority). `context`: what's known beside the
-//   analysis, {otherUsers}: which other songs use its files (analyze.ts otherSongUsers), or null until they're read.
+//   analysis, {otherUsers, rules}: which other songs use its files (analyze.ts otherSongUsers), or null until they're
+//   read, and the table runRules runs (A-priority reads `heavy` from it).
 //   `learnMore` {label, url}: a Deluge Community docs page that tells more than the card does (menu paths, the
 //   settings around it, an alternative), not one that only restates it.
 //   help.html lists every rule from these: `gist` is its one line (a dozen words), `when` says in plain words what makes
@@ -14,8 +15,9 @@
 //   that plays it stops doing twice the work (report.ts).
 //   A finding: {message, file?, label?, saves?: ["CPU","RAM","SD"], changesSound?: string|false, restores?, defaultOn?,
 //   apply?(op), sound?, solvedBy?}
-//   `sound`: the index of the sound an advice finding is about (analysis.sounds, soundRecords). The page leaves a
-//   finding about a sound no clip plays out of its card (leftOut). `solvedBy`: the fix rule whose ticked fix on the
+//   `sound`: the index of the sound an advice finding is about (analysis.sounds, soundRecords; recordOf(a, s) reads a
+//   sound's record). The page leaves a finding about a sound no clip plays out of its card and counts it (leftOut), so
+//   a rule leaves `plays` to it. `solvedBy`: the fix rule whose ticked fix on the
 //   finding's `file` takes care of it alone.
 //   kind "fix" findings get a checkbox, grouped by file on the page: `label` is the short text next to it ("48 kHz →
 //   44.1 kHz"), `message` the per-file detail, and the rule's `why` is said once for all its files. apply(op) adds the
@@ -26,7 +28,7 @@
 //   returns for each kind) and Finding (what runRules makes of them).
 
 import { decodable } from "./analyze.ts";
-import { soundRecords } from "./load.ts";
+import { recordOf, soundRecords } from "./load.ts";
 import type { AdviceDetected, AdviceFinding, Analysis, AnalysisFile, AudioInfo, ErrorFinding, Finding, FindingHead, FixFinding, LoadProblem, OtherUsers, Rule, Sound, SoundRecord, XmlNode } from "./types.ts";
 
 const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
@@ -360,7 +362,7 @@ export const RULES: Rule[] = [
 					sound: a.sounds.indexOf(s),
 					detail: `UNISON ${s.unison}`,
 					// the page adds "twice that work while its sample is stereo" unless a mono fix for each is ticked
-					stereoFiles: soundRecords(a)[a.sounds.indexOf(s)].stereoFiles,
+					stereoFiles: recordOf(a, s).stereoFiles,
 				}));
 		},
 	},
@@ -377,7 +379,7 @@ export const RULES: Rule[] = [
 		detect(a) {
 			// the tail that keeps its voices going, if it's long (load.ts tailOf)
 			const longTail = (s: Sound) => {
-				const t = soundRecords(a)[a.sounds.indexOf(s)].tail;
+				const t = recordOf(a, s).tail;
 				return t.long ? t.kind : null;
 			};
 			const name = { release: "release", decay: "decay", sample: "one-shot sample" } as const;
@@ -519,7 +521,7 @@ export const RULES: Rule[] = [
 		id: "A-filters",
 		kind: "advice",
 		title: "Filters on",
-		when: "A sound with notes runs its LPF or HPF: FREQUENCY away from fully open, MORPH up, a cable to it, or automation. LPF Drive has its own card.",
+		when: "A sound runs its LPF or HPF: FREQUENCY away from fully open, MORPH up, a cable to it, or automation. LPF Drive has its own card.",
 		gist: "each filter that's on adds work to every voice.",
 		why: "Each filter that's on adds work to every voice: about a third more for a simple synth voice. Listed first: open filters kept on only by the Y cable new sounds get (from MPE or a mod wheel). It does nothing without such a controller, so delete it if you don't use one. Switch the others off only where you don't hear them: LPF FREQUENCY all the way up with MORPH at 0 and nothing patched to it, HPF FREQUENCY all the way down, or MODE OFF.",
 		cite: "processing/sound/sound.cpp:2526-2537 (doLPF/doHPF), 3217-3219; model/voice/voice.cpp:997-998 (MODE OFF); hardware run on 1.4: a running filter costs 1.25-1.55x a 470 ns saw voice; Y: model/instrument/melodic_instrument.cpp:358-391, default patch processing/sound/sound.cpp:271-294",
@@ -528,7 +530,7 @@ export const RULES: Rule[] = [
 			const say: Record<string, string> = { set: "", morph: " (open, kept on by MORPH)", cable: " (open, kept on by a cable)", expression: " (open, kept on only by the Y cable)" };
 			return a.sounds
 				.map((s) => ({ s, lpf: s.filters?.lpf === "drive" ? null : s.filters?.lpf, hpf: s.filters?.hpf }))
-				.filter(({ s, lpf, hpf }) => (lpf || hpf) && soundRecords(a)[a.sounds.indexOf(s)].plays)
+				.filter(({ lpf, hpf }) => lpf || hpf)
 				.map(({ s, lpf, hpf }) => ({
 					subject: s.name,
 					sound: a.sounds.indexOf(s),
@@ -594,7 +596,7 @@ export const RULES: Rule[] = [
 				// Only kits some clip plays: if none matched, every row would look unused.
 				if (!rows.some((s) => s.clips?.length)) continue;
 				// a muted row's notes count: they play again when it's unmuted
-				const unused = rows.filter((s) => !soundRecords(a)[a.sounds.indexOf(s)].hasNotes).map((s) => s.name);
+				const unused = rows.filter((s) => !recordOf(a, s).hasNotes).map((s) => s.name);
 				if (!unused.length) continue;
 				const kit = rows[0].kitName;
 				if (unused.length === rows.length) {
@@ -621,10 +623,10 @@ export const RULES: Rule[] = [
 		when: "Another settings check found something heavy in what the song plays, and every sound has the same voice PRIORITY.",
 		gist: "tell the Deluge which notes to drop first.",
 		cite: "model/voice/voice.cpp:2565-2581 (cull order); processing/engines/audio_engine.cpp:454-527",
-		detect(a, earlier) {
-			// a heavy finding the page shows: not one about a sound no clip plays
+		detect(a, earlier, { rules }) {
+			// a heavy finding the page shows: not one about a sound no clip plays. Heavy as the table runRules runs says.
 			const records = soundRecords(a);
-			const heavy = earlier.some((f) => RULES.find((r) => r.id === f.rule)?.heavy && !leftOut(records, f));
+			const heavy = earlier.some((f) => rules.find((r) => r.id === f.rule)?.heavy && !leftOut(records, f));
 			const same = new Set(a.sounds.map((s) => s.voicePriority)).size <= 1;
 			return heavy && same && a.sounds.length > 1
 				? [
@@ -671,7 +673,7 @@ export const leftOut = (records: readonly Pick<SoundRecord, "plays">[], f: Findi
  */
 export function runRules(analysis: Analysis, { otherUsers = null, rules = RULES }: { otherUsers?: OtherUsers | null; rules?: readonly Rule[] } = {}): Finding[] {
 	const out: Finding[] = [];
-	const context = { otherUsers };
+	const context = { otherUsers, rules };
 	for (const rule of rules) {
 		const earlier = out.slice();
 		// the fields every finding has, which the detected ones may override

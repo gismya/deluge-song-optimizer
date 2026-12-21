@@ -111,20 +111,26 @@ solved groups last, and how many findings it left out because their sound doesn'
 
 ## The check session
 
-`lib/session.ts` holds one checked song: `checkSession(pkg, analysis, {reserved})` runs the rules and owns the choice
-of fixes, and everything that follows from that choice comes from it. `app.ts` keeps no copy of these rules: it
+`lib/session.ts` holds one checked song: `checkSession(pkg, analysis, {reserved, rules})` runs the rules and owns the
+choice of fixes, and everything that follows from that choice comes from it. `app.ts` keeps no copy of these rules: it
 renders from the session and hands it each change.
 
 - The choice: `isTicked(id)`, `tick(id, on)`, the replace options (`replace`, `setReplace`). The boxes start as the
-  rules say. A format fix comes with any other ticked fix on its file (`isImplied`: the converter always writes a
+  rules say. A format fix comes with any other ticked fix on its file (`isImplied(id)`: the converter always writes a
   standard WAV), and can't be unticked while that fix is ticked.
-- `setOtherUsers(map)` (after "Check the other songs") runs the rules again with it and keeps the choice.
-- What follows from the choice, worked out once per change: `summary()` gives the ticked fixes, the files they make
-  play or lighter, the sound changes, the sizes before and after, what's left over and the advice groups.
-  `sizeOf(path)`, `songName()` and `replaceEffects()` (which originals the replace options overwrite, which of those get
-  a new rate or sound, and the other songs that use them) come from the planner's own rules. `key()` changes exactly
-  when the choice does, so the page can tell whether a zip or a write was made with the current choice.
+- `setOtherUsers(map)` (after "Check the other songs") runs the rules again with it and keeps the choice: a fix still
+  there keeps its tick, and a fix that only now appears starts as the rules say.
+- What follows from the choice, worked out once per change (of the choice or the other songs) and kept until the
+  next: `summary()` gives the ticked fixes, the files they make play or lighter, the sound changes (each text once, and
+  how many ticked fixes change the sound), the sizes before and after, the errors, what's left over, the advice groups
+  and the files other songs use too (`shared`, null until they're read). `sizeOf(path)` and `replaceEffects()` (which
+  originals the replace options overwrite, which of those get a new rate or sound, and the other songs that use them)
+  come from the planner's own rules. `key()` changes exactly when the choice does, so the page can tell whether a zip
+  or a write was made with the current choice.
+- `songName()` is worked out on each call: it depends on the page's reserved names and the card's listing, which change
+  under the session (after a write, the next name is past the song just written).
 - `build(opts)` runs `buildOptimized` with the choice.
+- What the session returns is its own, typed readonly: the page reads it and doesn't change it.
 
 The planner exports the decisions the session needs, and uses them itself: `newSongName` (`<NAME> OPT.XML`, then
 `OPT2`..., past every song the package holds and the names in `reserved`), `opFor` and `outputFormat` (what a file is
@@ -142,7 +148,8 @@ value + offsets on 1.4; `paramValues` in `lib/songxml.ts`). A rule takes the set
 arpeggiator is read from its clips, where the firmware keeps it.
 
 What a sound does in the song has one answer, its record: `soundRecords(analysis)[i]` in `lib/load.ts`, for
-`analysis.sounds[i]`. Read it instead of working it out from the clips again:
+`analysis.sounds[i]` (`recordOf(analysis, sound)` for one sound). Read it instead of working it out from the clips
+again:
 
 - `plays`: a clip plays a note of it. A muted row plays nothing (`model/note/note_row.cpp:2153`).
 - `hasNotes`: some row has notes, muted rows too. Only a row without notes can go without losing anything.
@@ -155,9 +162,10 @@ What a sound does in the song has one answer, its record: `soundRecords(analysis
 - `stereoFiles`: the stereo files it plays. Match files to a sound by its index, not its name: names repeat across
   kits.
 
-The page reads the same record. It leaves a sound that doesn't play out of the advice cards (`leftOut` in
-`lib/rules.ts`, used by `lib/report.ts` and "Voice priority"), so a rule that names `sound` doesn't need to check
-`plays` itself.
+The page reads the same record. It leaves a finding about a sound that doesn't play out of the advice cards and counts
+it ("Left out: 2 sounds that no clip plays"; `leftOut` in `lib/rules.ts`, used by `lib/report.ts` and "Voice
+priority"), so a rule that names `sound` leaves `plays` to it: checking it in the rule would drop the finding from that
+count.
 
 ## What the output is
 
