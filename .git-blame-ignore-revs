@@ -1,0 +1,6 @@
+# Commits that only reformat: git blame skips them with
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub reads this file by itself.)
+
+# Format: biome format over the repo
+7d7e9ed1d214a7286e7079612c11129d87e92a5c

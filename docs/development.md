@@ -28,7 +28,9 @@ Open <http://localhost:8000/>. Build again after a change. Node runs the `.ts` f
 - `npm run format`: [Biome](https://biomejs.dev) formats the code, the CSS, JSON and YAML in place, as `biome.jsonc`
   says: tabs, 200 columns, double quotes, semicolons, trailing commas. The markdown is wrapped by hand at 120 columns.
   `.editorconfig` tells editors the same.
-- `npm run lint`: Biome's recommended lint rules, check only. `biome.jsonc` says why each rule it turns off is off.
+- `npm run lint`: checks the formatting and Biome's recommended lint rules, and changes nothing. `biome.jsonc` says
+  why each rule it turns off is off. The reformat is one commit, listed in `.git-blame-ignore-revs`: run
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` once and `git blame` skips it (GitHub does by itself).
 
 Relative imports name the `.ts` file (`./lib/zip.ts`); tsc rewrites them to `.js` for the browser. Only erasable syntax
 works under type stripping (no enums, namespaces or parameter properties), and types come in with `import type`.
