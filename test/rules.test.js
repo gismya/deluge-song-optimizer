@@ -149,3 +149,38 @@ test("filters on: sounds with notes, open filters first (Y-only first of all), D
 		["CABLE", "LPF (open, kept on by a cable), HPF"],
 	]);
 });
+
+test("audio clip stretched in real time: by rate, transpose or a length that doesn't fit the tempo", () => {
+	const spt = 22050 / 96; // 120 BPM: a beat is 96 ticks, half a second
+	const clip = (name, more) => ({ name, path: `SAMPLES/${name}.wav`, pitchSpeedIndependent: true, length: 384, start: 0, end: null, transpose: 0, cents: 0, ...more });
+	const file = (name, rate, frames) => [`SAMPLES/${name}.wav`, { path: `SAMPLES/${name}.wav`, problems: [], users: new Set(), info: { rate, frames, channels: 1, bits: 16, container: "wav", formatTag: 1 } }];
+	const clips = [
+		clip("FITS", {}), // 2 s at 44.1 kHz = 4 beats: no stretch
+		clip("SLOW", {}), // recorded at a slower tempo
+		clip("RATE", {}), // 48 kHz, fits otherwise
+		clip("UP", { transpose: 2 }),
+		clip("LINKED", { pitchSpeedIndependent: false }), // speeds up like a record: light
+		clip("LINKEDUP", { pitchSpeedIndependent: false, cents: 10 }),
+	];
+	const a = {
+		scan: { samplesPerTick: spt },
+		sounds: [],
+		audioClips: clips,
+		refs: clips.map((c) => ({ owner: "audioClip", path: c.path, resolved: c.path })),
+		files: new Map([file("FITS", 44100, 88200), file("SLOW", 44100, 92610), file("RATE", 48000, 96000), file("UP", 44100, 88200), file("LINKED", 44100, 92610), file("LINKEDUP", 44100, 88200)]),
+	};
+	const got = runRules(a).filter((f) => f.rule === "A-clip-stretch").map((f) => [f.subject, f.detail, f.onlyRate]);
+	assert.deepEqual(got, [
+		["audio clip SLOW", "SLOW.wav: 5% faster to fit the tempo", false],
+		["audio clip RATE", "RATE.wav: 48 kHz", true],
+		["audio clip UP", "UP.wav: transposed", false],
+		["audio clip LINKEDUP", "LINKEDUP.wav: transposed with PITCH/SPEED linked", false],
+	]);
+});
+
+test("every learn-more link points at the Deluge Community docs", () => {
+	for (const r of RULES.filter((x) => x.learnMore)) {
+		assert.match(r.learnMore.url, /^https:\/\/delugecommunity\.com\/[\w/.-]+\/(#[\w-]+)?$/, r.id);
+		assert.ok(r.learnMore.label.length > 3, r.id);
+	}
+});

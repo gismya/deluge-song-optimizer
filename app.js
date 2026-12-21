@@ -476,9 +476,10 @@ function renderReport() {
 }
 
 // Heaviest first: what costs every voice, then what costs per sound, then housekeeping.
-const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-pitch-moves", "A-dx7", "A-grain", "A-drive", "A-filters", "A-reverb", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"];
+const ADVICE_ORDER = ["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-arp-notes", "A-pitch-moves", "A-delay", "A-dx7", "A-grain", "A-drive", "A-filters", "A-reverb", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"];
 /** Advice a ticked fix already takes care of. */
-const solved = (f) => f.rule === "A-clip-stretch" && selected.has(`F-rate:${f.file}`);
+// an audio clip stretched only because its file isn't 44.1 kHz: the ticked rate fix takes care of it
+const solved = (f) => f.rule === "A-clip-stretch" && f.onlyRate && selected.has(`F-rate:${f.file}`);
 const stereoStill = (f) => f.stereoFile && !fixFindings().some((x) => x.file === f.stereoFile && x.rule.startsWith("F-mono") && selected.has(x.id));
 const openAdvice = () => findings.filter((f) => f.kind === "advice" && !solved(f));
 
@@ -486,7 +487,7 @@ const openAdvice = () => findings.filter((f) => f.kind === "advice" && !solved(f
 function adviceGroups() {
 	const groups = new Map();
 	for (const f of findings.filter((x) => x.kind === "advice")) {
-		if (!groups.has(f.rule)) groups.set(f.rule, { rule: f.rule, title: f.title, why: f.why, cite: f.cite, items: [] });
+		if (!groups.has(f.rule)) groups.set(f.rule, { rule: f.rule, title: f.title, why: f.why, cite: f.cite, learnMore: f.learnMore, items: [] });
 		groups.get(f.rule).items.push(f);
 	}
 	const rank = (g) => (g.items.every(solved) ? 100 : ADVICE_ORDER.indexOf(g.rule));
@@ -513,10 +514,15 @@ function voicesOf(f) {
 	const s = f.sound != null && voices()?.sounds.find((x) => x.index === f.sound);
 	if (!s) return null;
 	if (!s.playing || !s.peak) return "no notes in any clip";
-	if (s.avg < 0.95) return `plays now and then, up to ${s.peak} ${s.peak === 1 ? "voice" : "voices"} at once`;
-	if (Math.round(s.avg) >= s.peak) return `${s.peak} ${s.peak === 1 ? "voice" : "voices"} at once, all the time`;
-	return `about ${voiceCount(s.avg)} voices at a time, up to ${s.peak}`;
+	if (s.avg < 0.95) return `plays now and then, up to ${s.peak} ${s.peak === 1 ? "voice" : "voices"} at once${s.arp ? ", plus its arpeggiator's notes" : ""}`;
+	const arp = s.arp ? ", plus its arpeggiator's notes" : "";
+	if (Math.round(s.avg) >= s.peak) return `${s.peak} ${s.peak === 1 ? "voice" : "voices"} at once, all the time${arp}`;
+	return `about ${voiceCount(s.avg)} ${voiceCount(s.avg) === "1" ? "voice" : "voices"} at a time, up to ${s.peak}${arp}`;
 }
+
+// A Deluge Community docs page with more on a card (rules.js `learnMore`), opened in a new tab.
+const learnMore = (l) =>
+	l ? h("p", { class: "learn-more" }, h("a", { href: l.url, target: "_blank", rel: "noopener" }, `Learn more: ${l.label}`), h("span", { class: "visually-hidden" }, " (opens in a new tab)")) : null;
 
 const SHOW_CASES = 8; // a longer list folds the rest into "and N more"
 
@@ -564,6 +570,7 @@ function renderAdvice() {
 										)
 									: null,
 							],
+					allSolved ? null : learnMore(g.learnMore),
 					h("div", { class: "cite" }, `Firmware: ${g.cite}`),
 				);
 			}),
@@ -602,7 +609,9 @@ function measureOnDeluge() {
 				h("b", {}, "SETTINGS › VOICE USAGE"),
 				". ",
 				h("b", {}, "MAX"),
-				" is the most voices that played at once since you opened it.",
+				" is the most voices that played at once since you opened it (",
+				h("a", { href: "https://delugecommunity.com/guidebook/07-synthesizers/09-deluge-voices/#checking-voice-usage", target: "_blank", rel: "noopener" }, "how to read it"),
+				").",
 				voices()?.busiest?.avg
 					? ` From its notes, this song's busiest section plays about ${voiceCount(voices().busiest.avg)} voices at a time, so expect a number near that.`
 					: null,
@@ -840,6 +849,7 @@ function findingList(items, extra = () => null, cls = () => "") {
 				h("div", { class: "title" }, f.title),
 				cls(f) === "solved" ? null : h("div", {}, f.message),
 				extra(f),
+				cls(f) === "solved" ? null : learnMore(f.learnMore),
 				h("div", { class: "cite" }, `Firmware: ${f.cite}${f.technical ? `. ${f.technical}` : ""}`),
 			),
 		),

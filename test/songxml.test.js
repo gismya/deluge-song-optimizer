@@ -354,3 +354,30 @@ test("filters: on as the firmware decides, and what keeps each on", () => {
 	assert.deepEqual(f('lpfFrequency="0x40000000"', "", 'lpfMode="Off"'), { lpf: null, hpf: null });
 	assert.deepEqual(f(open, "", 'lpfMode="24dBDrive"'), { lpf: "drive", hpf: null });
 });
+
+test("analog delay: on when ANALOG and feedback above 0, for played sounds, kits (kitParams) and the song (songParams)", () => {
+	const song = scanSong(`<?xml version="1.0"?>
+<song timePerTimerTick="229"><delay analog="1"/><songParams delayFeedback="0x10000000"/>
+<instruments>
+	<sound presetName="ON"><osc1 type="saw"/><delay analog="1"/><defaultParams delayFeedback="0x00000000"/></sound>
+	<sound presetName="OFF"><osc1 type="saw"/><delay analog="1"/><defaultParams delayFeedback="0x80000000"/></sound>
+	<sound presetName="DIGITAL"><osc1 type="saw"/><delay analog="0"/><defaultParams delayFeedback="0x00000000"/></sound>
+	<kit presetName="K"><delay analog="1"/><soundSources><sound name="A"><osc1 type="saw"/></sound></soundSources></kit>
+</instruments><sessionClips>
+	<instrumentClip instrumentPresetName="ON"><noteRows><noteRow y="60" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
+	<instrumentClip instrumentPresetName="OFF"><noteRows><noteRow y="60" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
+	<instrumentClip instrumentPresetName="DIGITAL"><noteRows><noteRow y="60" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
+	<instrumentClip instrumentPresetName="K"><kitParams delayFeedback="0x20000000"/><noteRows><noteRow drumIndex="0" noteData="0x00000000000000184014"/></noteRows></instrumentClip>
+</sessionClips></song>`);
+	assert.deepEqual(song.analogDelays.map((d) => d.name).sort(), ["K", "ON", "the song"]);
+});
+
+test("arpeggiator chords and ratchets: amount and probability both up; no chords on kit rows", () => {
+	const arpSong = (params) =>
+		scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="up"/><soundParams ${params}/>`)).sounds[0].arpNotes;
+	assert.deepEqual(arpSong('chordPolyphony="0x40000000" chordProbability="0x00000000"'), { ratchets: false, chords: true });
+	assert.deepEqual(arpSong('chordPolyphony="0x40000000" chordProbability="0x80000000"'), { ratchets: false, chords: false });
+	assert.deepEqual(arpSong('ratchetAmount="0x00000000" ratchetProbability="0x10000000"'), { ratchets: true, chords: false });
+	const off = scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="off"/><soundParams ratchetAmount="0x00000000" ratchetProbability="0x10000000"/>`));
+	assert.deepEqual(off.sounds[0].arpNotes, { ratchets: false, chords: false });
+});

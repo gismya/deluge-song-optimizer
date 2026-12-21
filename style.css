@@ -656,6 +656,11 @@ dialog form {
 	font-size: inherit;
 }
 
+.learn-more {
+	margin: 0.4rem 0 0;
+	font-size: 0.9rem;
+}
+
 /* help.html */
 .help-link {
 	font-size: 0.9rem;

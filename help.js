@@ -31,6 +31,7 @@ const check = (r) =>
 			),
 			h("p", {}, h("b", {}, "Shows up when: "), r.when),
 			r.why ? h("p", {}, r.why) : null,
+			r.learnMore ? h("p", { class: "learn-more" }, h("a", { href: r.learnMore.url, target: "_blank", rel: "noopener" }, `Learn more: ${r.learnMore.label}`)) : null,
 			h("div", { class: "cite" }, `Firmware: ${r.cite}`),
 		),
 	);

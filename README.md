@@ -193,8 +193,13 @@ A synth's arpeggiator is read from its clips, where the firmware keeps it.
 
 - `A-unison`: unison > 1, ×2 with a stereo sample (`model/voice/voice.cpp:1970`).
 - `A-timestretch`: time-stretched sample oscillators (`model/voice/voice_unison_part_source.cpp:143-150, 201-218`).
-- `A-clip-stretch`: audio clip with PITCH/SPEED independent on a non-44.1 kHz file probably runs the stretcher all the
-  time (`model/clip/audio_clip.cpp:617-651`; from the code, not checked on hardware).
+- `A-clip-stretch`: audio clip the Deluge stretches in real time: PITCH/SPEED independent with a non-44.1 kHz or
+  transposed file, or one that doesn't fit the clip's length at the song's tempo (within about 0.7%), or transposed
+  with PITCH/SPEED linked (`model/clip/audio_clip.cpp:602-675`; from the code, not checked on hardware).
+- `A-arp-notes`: arpeggiator chords (up to 4 notes a step, not on kit rows) or ratchets (2, 4 or 8 notes a step)
+  (`modulation/arpeggiator.cpp:588-616, 1415-1440`). The voice estimate doesn't include them.
+- `A-delay`: a delay with ANALOG on and feedback above 0 (`dsp/delay/delay.cpp:98, 330-350`); its cost is from the
+  docs (`cpu_and_memory.mdx`), not measured.
 - `A-poly`: POLYPHONY poly with the arpeggiator or a long release (`processing/sound/sound.cpp:1612-1644`).
 - `A-many-sounds`: more than 50 sounds (`processing/sound/sound.cpp:2176-2215`).
 - `A-filters`: a played sound's LPF or HPF runs on every voice (`processing/sound/sound.cpp:2526-2537`); open filters
