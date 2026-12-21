@@ -2,6 +2,9 @@
   "name": "deluge-song-optimizer",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "build": "node tools/build_site.ts",
     "build:dev": "node tools/build_site.ts --dev",

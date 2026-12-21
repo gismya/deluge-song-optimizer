@@ -554,8 +554,8 @@ async function checkSong(songPath: string): Promise<void> {
 		if (stale()) return; // something else was opened, or another song checked, meanwhile
 		session = checkSession(pkg, analysis, { reserved: usedSongs });
 	} catch (e) {
+		if (stale()) return; // a dropped check's error (the Deluge disconnected under it, say) is no news
 		console.error(e);
-		if (stale()) return;
 		progress($("progress"), null);
 		detail("");
 		status(`Couldn't check ${songTitle(songPath)}: ${messageOf(e)}`, true);

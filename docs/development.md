@@ -44,7 +44,8 @@ It trips every check except "Many sounds" and "Other songs use these samples too
     # open http://localhost:8000/?fake-deluge=test_package.zip
 
 This puts a pretend Deluge behind "Connect to the Deluge", with a card that holds the zip's files
-(`tools/fake_midi.ts` over `test/fake_deluge.ts`), so the USB mode can be tried without hardware.
+(`tools/fake_midi.ts` over `test/fake_deluge.ts`), so the USB mode can be tried without hardware. Make the test package
+again after each `npm run build:dev`: the build empties `dist-dev/`, the zip included.
 
 - The page fetches the zip relative to itself and swaps Web MIDI for the fake before anything else runs. Any zip laid
   out like a card works.
@@ -63,7 +64,10 @@ The test package (`tools/make_test_package.ts`; `--small` makes LONG.WAV 200k fr
 
     npm test
 
-The tests cover pure logic only (`lib/` has no DOM), and GitHub Actions runs them on every push and pull request.
+The tests cover pure logic only (`lib/` has no DOM), and GitHub Actions runs them on every push and pull request, on
+Node 22 and 24: the type check, the tests, `npm run build` and `npm run build:dev` (the dev build compiles the fake
+Deluge without Node types, so a Node import there breaks only that build). A build whose type check fails writes
+nothing (`noEmitOnError`).
 `test/sysexfs.test.ts` and `test/device.test.ts` cover the USB mode against the fake Deluge:
 
 - packing and framing;
@@ -97,17 +101,22 @@ fields, and `lib/types.ts` types them (`Rule`, a union by `kind`; what `detect` 
 - `id`, `kind` (`error`, `fix` or `advice`) and `title`. The id goes in `RuleId` in `lib/types.ts` too (a test checks
   the two match);
 - `gist`, a dozen words, and `when`, what makes it fire;
-- `ticked`, for fixes: whether the box starts ticked;
+- `ticked`, for fixes: whether the box starts ticked; `mono`, for a fix that makes a stereo file mono (the unison card
+  stops saying the sound does twice the work);
 - `heavy`, for advice: the setting is heavy enough that voice priority matters ("Voice priority" fires on it);
 - `why`, `cite` (where in the firmware the rule comes from) and `learnMore`, a Deluge Community docs page that says
   more than the card does;
 - `detect(analysis, earlier, context)`, which returns the findings. `earlier` holds the findings of the rules above it;
   `context.otherUsers` says which other songs use the song's files, once "Check the other songs" has read them
-  (`runRules(analysis, {otherUsers})`), and is null until then.
+  (`runRules(analysis, {otherUsers})`), and is null until then; `context.rules` is the table being run.
 
 Where the entry sits is its order: errors, then fixes, then advice heaviest first. The page's advice cards and
 `help.html` list the checks in the table's order, so put an advice rule where its weight is. A rule marked `heavy`
 goes above "Voice priority", which reads its findings (a test checks).
+
+`test/rules.test.ts` pins the table down, so a new rule changes it too: the advice ids in their order ("the rules table
+lists errors, then fixes, then advice heaviest first"), the heavy ids ("every heavy check sits above voice priority")
+and the `RuleId` list ("RuleId is exactly the rules table's ids").
 
 A fix finding adds `apply(op)`. An advice finding about one sound names it, `sound: i`, and one a fix takes care of
 alone names that fix's rule, `solvedBy` (its ticked fix on the finding's `file`). The report and `help.html` both
@@ -115,8 +124,10 @@ render from this table, and a test checks every rule has its help fields. Make t
 trip a new rule.
 
 `lib/report.ts` turns the findings, the sound records and the ticked fixes into the advice cards the page shows:
-`adviceGroups(findings, records, selected)` gives one group per check in table order, each case solved or not, the
-solved groups last, and how many findings it left out because their sound doesn't play. `app.ts` only renders it.
+`adviceGroups(findings, records, selected, rules)` gives one group per check in table order, each case with the ticked
+fix that takes care of it (`solvedByFix`, its title) or null and whether a stereo file it plays still has no ticked
+`mono` fix, the solved groups last, and how many findings it left out because their sound doesn't play. `app.ts` only
+renders it.
 
 ## The check session
 

@@ -3,7 +3,10 @@
 {
 	"extends": "./tsconfig.base.json",
 	"compilerOptions": {
-		"outDir": "dist"
+		"outDir": "dist",
+		// a failed check writes nothing, and build_site.ts stops before copying index.html, _headers and the rest: no
+		// half-built dist/
+		"noEmitOnError": true
 	},
 	"include": ["app.ts", "help.ts"]
 }

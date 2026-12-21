@@ -7,14 +7,20 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # runs the .ts tests and tools as they are (type stripping, on by default from 22.18; package.json engines)
+        node-version: ["22.x", "24.x"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          # runs the .ts tests and tools as they are (type stripping, on by default from 22.18)
-          node-version: 24
+          node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # the dev build compiles the fake Deluge without Node types (the type check has them): a Node import there breaks
+      # only this build
+      - run: npm run build:dev

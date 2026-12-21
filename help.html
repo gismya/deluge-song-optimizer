@@ -56,13 +56,15 @@
 				<summary>For developers: the test URL</summary>
 				<p>
 					<code>?fake-deluge=&lt;zip&gt;</code> puts a pretend Deluge, whose card holds the zip's files, behind "Connect to
-					the Deluge". It works only on a local copy (the site doesn't publish it):
+					the Deluge". It works only in a local dev build (the site doesn't publish it). With Node 22.18 or later:
 				</p>
 				<pre>git clone https://github.com/gismya/deluge-song-optimizer
 cd deluge-song-optimizer
-node tools/make_test_package.js test_package.zip --small
-python3 -m http.server
+npm ci &amp;&amp; npm run build:dev
+node tools/make_test_package.ts dist-dev/test_package.zip --small
+python3 -m http.server -d dist-dev
 # open http://localhost:8000/?fake-deluge=test_package.zip</pre>
+				<p>Make the test package again after each <code>npm run build:dev</code>: the build empties <code>dist-dev/</code>.</p>
 				<p><a href="https://github.com/gismya/deluge-song-optimizer/blob/main/docs/development.md">docs/development.md</a> says more.</p>
 				<p class="cite-toggle" id="cite-toggle-slot"></p>
 			</details>

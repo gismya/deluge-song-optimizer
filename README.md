@@ -73,7 +73,8 @@ Open <http://localhost:8000/>. Run the tests with `npm test` and the type check 
 every push too. To try the USB mode without a Deluge, `npm run build:dev` builds `dist-dev/` with a pretend Deluge in
 it: [docs/development.md](docs/development.md) has the steps.
 
-To add a check, add an entry to `lib/rules.ts`. The report and the help page both list the checks from there.
+To add a check, add an entry to `lib/rules.ts` (and its id to `RuleId` in `lib/types.ts`). The report and the help
+page both list the checks from there.
 [docs/development.md](docs/development.md) covers the test URL, the tests, the output format, adding a check and
 deploying.
 

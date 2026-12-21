@@ -3,7 +3,8 @@
 {
 	"extends": "./tsconfig.build.json",
 	"compilerOptions": {
-		"outDir": "dist-dev"
+		"outDir": "dist-dev",
+		"noEmitOnError": true
 	},
 	"include": ["app.ts", "help.ts", "tools/fake_midi.ts"]
 }
