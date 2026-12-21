@@ -10,7 +10,7 @@
 // (io/midi/midi_device.h:161, midi_engine.cpp:741-745). A read returns at most 1024 bytes (smsysex.cpp:31, 524).
 // The firmware handles one queued request at a time, in order (smsysex.cpp:781-854).
 
-import type { CardFs, DirEntry, Progress, ReadOptions } from "./types.ts";
+import type { CardFs, DirEntry, DirLine, Progress, ReadOptions } from "./types.ts";
 
 /** A link to the Deluge: send a message, and hear every SysEx message that comes back (returns the unsubscribe). */
 export interface Transport {
@@ -25,15 +25,6 @@ export interface SessionInfo {
 	midBase: number;
 	midMin: number;
 	midMax: number;
-}
-
-/** A folder line as the firmware lists it (smsysex.cpp); a DirEntry (types.ts) adds isDir. */
-export interface DirLine {
-	name: string;
-	size: number;
-	date: number;
-	time: number;
-	attr: number;
 }
 
 /** Each request's JSON arguments, by op. */

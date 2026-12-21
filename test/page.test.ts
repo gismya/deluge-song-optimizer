@@ -1,6 +1,6 @@
 // The page's element map (page/dom.ts PageElements) against index.html: an element the page takes to be there is there,
-// and one it takes to be the report's (`| null`, made by renderReport) isn't in the HTML. And the page's modules import
-// each other without a cycle, and lib/ imports none of them.
+// and one it takes to be the report's (`| null`, made by renderReport) isn't in the HTML. And the page's and lib/'s
+// modules import each other without a cycle, and lib/ imports none of the page's.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +21,7 @@ test("index.html has every element page/dom.ts's PageElements says it has, and n
 	assert.deepEqual(made.sort(), ["advice", "advice-intro", "fixes", "others-result", "sample-table", "verdict"]);
 });
 
-test("the page's modules import each other without a cycle, and lib/ imports none of them", () => {
+test("the page's and lib/'s modules import each other without a cycle, and lib/ imports none of the page's", () => {
 	const files = ["app.ts", "help.ts", ...["page", "lib"].flatMap((dir) => readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.endsWith(".ts")).map((f) => `${dir}/${f}`))];
 	// what each file imports, static or dynamic (a literal path), as a path from the repo root
 	const imports = new Map(
@@ -33,16 +33,17 @@ test("the page's modules import each other without a cycle, and lib/ imports non
 	);
 	assert.ok((imports.get("page/main.ts") ?? []).length > 5, "read page/main.ts's imports");
 	assert.ok((imports.get("app.ts") ?? []).includes("page/main.ts"), "app.ts loads page/main.ts");
+	assert.ok((imports.get("lib/session.ts") ?? []).length > 3, "read lib/session.ts's imports");
 	for (const [f, deps] of imports) if (f.startsWith("lib/")) assert.deepEqual(deps.filter((d) => !d.startsWith("lib/")), [], `${f} imports outside lib/`);
-	// depth-first over the page's files (type imports too; lib/ imports none of them, so a cycle through it can't come
-	// back): a file met again while it's still on the path is a cycle
+	// depth-first over every file, lib/'s too (type imports included): a file met again while it's still on the path is
+	// a cycle
 	const done = new Set<string>();
 	const visit = (f: string, path: string[]): void => {
 		if (path.includes(f)) assert.fail(`import cycle: ${[...path.slice(path.indexOf(f)), f].join(" -> ")}`);
-		if (done.has(f) || f.startsWith("lib/")) return;
+		if (done.has(f)) return;
 		for (const d of imports.get(f) ?? []) visit(d, [...path, f]);
 		done.add(f);
 	};
 	for (const f of files) visit(f, []);
-	assert.ok(done.has("page/write.ts"));
+	assert.ok(done.has("page/write.ts") && done.has("lib/types.ts"));
 });

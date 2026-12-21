@@ -23,9 +23,12 @@ Open <http://localhost:8000/>. Build again after a change. Node runs the `.ts` f
 
 Relative imports name the `.ts` file (`./lib/zip.ts`); tsc rewrites them to `.js` for the browser. Only erasable syntax
 works under type stripping (no enums, namespaces or parameter properties), and types come in with `import type`.
-The data the modules hand each other is typed in `lib/types.ts`: the package, the scanned song, the analysis, the rules
-table and its findings, the advice groups, the check session, the planner's output and the write-back plan. The SysEx
-messages are typed in `lib/sysexfs.ts` (`FR.NO_FILE` is the literal 4; a name that isn't a FatFS result is a type
+The data the modules hand each other is typed in `lib/types.ts`: the package and the card's file system, the scanned
+song, the analysis, each sound's record, the rules table and its findings, the advice groups, the planner's output and
+the session's summary. A type that only one module and its callers use lives in that module: the check session
+(`CheckSession`) in `lib/session.ts`, the build options in `lib/planner.ts`, the write plan in `lib/writeback.ts`,
+`analyze()`'s progress in `lib/analyze.ts`, the voice estimate in `lib/load.ts`. The SysEx messages are typed in
+`lib/sysexfs.ts` (`FR.NO_FILE` is the literal 4; a name that isn't a FatFS result is a type
 error). `RuleId` lists the rules table's ids, so a comparison like `f.rule === "F-format"` is checked.
 
 `noUncheckedIndexedAccess` is on: reading `a[i]` or `map[key]` may give `undefined`. The byte, sample and character
@@ -67,6 +70,24 @@ The imports go one way: `dom` and `transfer` at the bottom, then `state`, then `
 `report`, then `check` (which `open` imports, which `usb` imports), `download` and `write`, and `main` at the top. No
 file imports one above it. `test/page.test.ts` fails on an import cycle, type imports included, and on a `lib/` file
 that imports the page.
+
+## The library
+
+`lib/` is everything but the page, and has no DOM. Each file says at the top what it owns. The imports among its files
+have no cycle either (the same test).
+
+- `types.ts`: the data the modules hand each other (above).
+- `package.ts`: a song package from a zip, a folder or the card over USB. `zip.ts` reads and writes zips, `cp437.ts`
+  maps the card's CP437 names.
+- `songxml.ts`: the song XML scanner and the in-place edits.
+- `audio.ts`: WAV and AIFF parsing, decoding and writing. `mono.ts`, `resample.ts` and `rescale.ts`: stereo to mono,
+  resampling, and the sample positions a resampled file moves.
+- `analyze.ts`: one song, analysed. `load.ts`: what each sound does in the song (its record) and the voice estimate.
+- `rules.ts`: the rules table. `report.ts`: the advice cards. `session.ts`: the check session.
+- `verdict.ts` and `words.ts`: what the page tells the musician.
+- `planner.ts`: the optimized package. `writeback.ts`: writing it to the card over USB. `sysexfs.ts`: the SysEx file
+  protocol client.
+- `example.ts` and `wavgen.ts`: the example song and the WAV and AIFF files it's made of.
 
 ## The test URL: `?fake-deluge=<zip>`
 

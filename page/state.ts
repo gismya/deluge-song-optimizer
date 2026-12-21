@@ -5,7 +5,8 @@
 import { pageText } from "../lib/verdict.ts";
 import type { PageText } from "../lib/verdict.ts";
 import type { SysexFs } from "../lib/sysexfs.ts";
-import type { CheckSession, Package, ReplaceOptions } from "../lib/types.ts";
+import type { CheckSession } from "../lib/session.ts";
+import type { Package, ReplaceOptions } from "../lib/types.ts";
 import { $, detail, status } from "./dom.ts";
 
 /** What's open, for the bar in step 1. */

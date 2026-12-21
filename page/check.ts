@@ -5,7 +5,8 @@
 import { analyze } from "../lib/analyze.ts";
 import { checkSession } from "../lib/session.ts";
 import { base, size, songTitle } from "../lib/words.ts";
-import type { AnalyzeProgress, TransferStats } from "../lib/types.ts";
+import type { AnalyzeProgress } from "../lib/analyze.ts";
+import type { TransferStats } from "../lib/types.ts";
 import { $, detail, goTo, messageOf, progress, status } from "./dom.ts";
 import { phaseMeter, rateOf, transferText } from "./transfer.ts";
 import { opened, replaceChoice, state } from "./state.ts";

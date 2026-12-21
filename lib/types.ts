@@ -1,8 +1,7 @@
-// The data the modules hand each other: a song package, the scanned song, the analysis, the findings and the rules
-// table, the advice groups, the check session, the planner's output and the write-back plan. Types only: nothing here
-// runs. Types used inside one module live beside it.
-
-import type { DirLine } from "./sysexfs.ts";
+// The data the modules hand each other: a song package and the card's file system, the scanned song, the analysis,
+// what a sound does in the song, the findings and the rules table, the advice groups, the planner's output and what
+// the check session works out from the choice. Types only: nothing here runs. Types used by one module (and its
+// callers) live beside it.
 
 // ---- a song package (package.ts) ----
 
@@ -67,7 +66,16 @@ export type Package = FilesPackage | DevicePackage;
 
 // ---- the card's file system (sysexfs.ts SysexFs is one; the tests' fakes are others) ----
 
-/** A folder entry as the Deluge lists it (sysexfs.ts DirLine). isDir: the FAT directory attribute (0x10). */
+/** A folder line as the firmware lists it (smsysex.cpp); a DirEntry adds isDir. */
+export interface DirLine {
+	name: string;
+	size: number;
+	date: number;
+	time: number;
+	attr: number;
+}
+
+/** A folder entry as the Deluge lists it (DirLine). isDir: the FAT directory attribute (0x10). */
 export type DirEntry = DirLine & { isDir: boolean };
 
 export interface Progress {
@@ -359,11 +367,6 @@ export interface Analysis {
 /** Which other songs use the analysis's files: file path -> song paths. */
 export type OtherUsers = Map<string, Set<string>>;
 
-/** analyze()'s progress: a file's header or its whole audio being read, then the end (file null). */
-export type AnalyzeProgress =
-	| { phase: "header" | "audio"; done: number; total: number; file: string; bytesTotal: number }
-	| { phase?: undefined; done: number; total: number; file: null; bytesTotal?: undefined };
-
 // ---- what a sound does in the song (load.ts) ----
 
 /**
@@ -394,30 +397,6 @@ export interface SoundRecord {
 	arp: boolean;
 	stereoFiles: string[];
 	model: VoiceModel;
-}
-
-/** An audio clip in the voice estimate: one voice. */
-export interface AudioClipVoices {
-	name: string;
-	audioClip: true;
-	avg: number;
-	peak: number;
-	plays: true;
-	arp: false;
-}
-
-/** The clips launched together: each sound or audio track with its busiest clip in it. */
-export interface Section {
-	section: number;
-	avg: number;
-	peak: number;
-	sounds: Map<number | string, { name: string; avg: number; peak: number }>;
-}
-
-export interface VoiceEstimate {
-	sounds: (SoundRecord | AudioClipVoices)[];
-	sections: Section[];
-	busiest: Section | null;
 }
 
 // ---- the rules and their findings (rules.ts) ----
@@ -585,11 +564,14 @@ export interface AdviceItem {
 	readonly finding: AdviceFinding;
 	/** The title of its solvedBy fix when that's ticked for its file (it takes care of it), else null. */
 	readonly solvedByFix: string | null;
-	/** A stereo file it plays has no ticked mono fix. */
+	/** A stereo file it plays (finding.stereoFiles) has no ticked `mono` fix, so the sound still does twice the work. */
 	readonly stillStereo: boolean;
 }
 
-/** One card: an advice rule's findings. silent: findings left out because their sound doesn't play. */
+/**
+ * One card: an advice rule's findings. silent: how many of its findings are about a sound no clip plays (rules.ts
+ * leftOut); they're left out of items.
+ */
 export interface AdviceGroup {
 	readonly rule: RuleId;
 	readonly title: string;
@@ -602,22 +584,6 @@ export interface AdviceGroup {
 }
 
 // ---- the planner (planner.ts) ----
-
-/** What convertFile writes. */
-export interface OutputFormat {
-	channels: number;
-	rate: number;
-	bits: number;
-	frames: number;
-}
-
-export interface ConvertResult {
-	data: Uint8Array;
-	oldFrames: number;
-	newFrames: number;
-	resampled: boolean;
-	summary: string;
-}
 
 /** A file of the optimized package. existing: the package already holds these exact bytes. replaces: the original it
  * overwrites (the experimental replace options). */
@@ -647,21 +613,9 @@ export interface Optimized {
 	entries: OutputEntry[];
 }
 
-/** buildOptimized's progress per file; file null at the end. */
-export type BuildProgress = { done: number; total: number; file: string } | { done: number; total: number; file: null };
-
 export interface ReplaceOptions {
 	replaceSong: boolean;
 	replaceSamples: boolean;
-}
-
-export interface BuildOptions extends Partial<ReplaceOptions> {
-	onProgress?: (p: BuildProgress) => void;
-	yieldEvery?: () => Promise<unknown>;
-	/** false: leave out the unchanged samples (and don't read them). */
-	includeUnchanged?: boolean;
-	/** Lower-case paths to treat as taken (names this page zipped or wrote before). */
-	reserved?: ReadonlySet<string>;
 }
 
 // ---- the check session (session.ts) ----
@@ -683,10 +637,12 @@ export interface ConvertedFile {
 }
 
 /**
- * What follows from the choice of fixes (session.ts summary). restored: the files the ticked fixes make play.
- * converted: the other files they convert. before, after: the samples' total size now and once converted.
- * changesSound: how the ticked fixes change the sound, once each; soundChanging: how many of them do. shared: the
- * files other songs use too ("Other songs use these samples too"), null until the other songs are read.
+ * What follows from the choice of fixes (session.ts summary). ticked: the ticked fix findings, implied ones included.
+ * restored: the files they make play. converted: the other files they convert, each with its size now and once
+ * converted (smaller or not: lib/verdict.ts says which is lighter). changesSound: how they change the sound, once each;
+ * soundChanging: how many of them do. before, after: the samples' total size now and once converted. errors: the error
+ * findings. left: what's still wrong once they're applied. advice: lib/report.ts adviceGroups. shared: the files
+ * "Other songs use these samples too" names, null until the other songs are read.
  */
 export interface SessionSummary {
 	readonly ticked: readonly FixFinding[];
@@ -702,54 +658,14 @@ export interface SessionSummary {
 	readonly shared: readonly string[] | null;
 }
 
-/** What the replace options would do. otherSongs: null until the other songs are read. */
+/**
+ * What the replace options would do (session.ts replaceEffects). samples: the files whose originals a write replaces
+ * (none unless replaceSamples). resampled, soundChanged: those of them that get a new rate, and those a ticked fix
+ * changes the sound of. otherSongs: the other songs that use them, or null until setOtherUsers.
+ */
 export interface ReplaceEffects {
 	readonly samples: readonly string[];
 	readonly resampled: readonly string[];
 	readonly soundChanged: readonly string[];
 	readonly otherSongs: readonly string[] | null;
-}
-
-/** One checked song: its findings and the musician's choice of fixes (session.ts). What it returns is its own. */
-export interface CheckSession {
-	readonly pkg: Package;
-	readonly analysis: Analysis;
-	readonly findings: readonly Finding[];
-	readonly fixes: readonly FixFinding[];
-	readonly replace: ReplaceOptions;
-	isTicked(id: string): boolean;
-	isImplied(id: string): boolean;
-	tick(id: string, on: boolean): void;
-	setReplace(choice?: Partial<ReplaceOptions>): void;
-	setOtherUsers(map: OtherUsers): void;
-	key(): string;
-	summary(): SessionSummary;
-	sizeOf(path: string): number;
-	songName(): string;
-	replaceEffects(): ReplaceEffects;
-	build(opts?: BuildOptions): Promise<Optimized>;
-}
-
-// ---- writing back over USB (writeback.ts) ----
-
-export interface PlannedFile {
-	path: string;
-	data: Uint8Array;
-	/** It replaces the file of that name on the card. */
-	replace?: boolean;
-}
-
-/** What a write-back writes, and the converted files already on the card. */
-export interface WritePlan {
-	files: PlannedFile[];
-	reused: string[];
-	songName: string;
-}
-
-export interface WriteProgress {
-	file: string;
-	index: number;
-	count: number;
-	done: number;
-	total: number;
 }

@@ -6,7 +6,8 @@ import { checkSession } from "../lib/session.ts";
 import { AUDIO_RAM, fileSizeText, pageText } from "../lib/verdict.ts";
 import type { Made, PageState, PageText } from "../lib/verdict.ts";
 import { makeWav, fromLatin1 } from "./helpers.ts";
-import type { AdviceGroup, CheckSession, ConvertedFile, FixFinding, SessionSummary } from "../lib/types.ts";
+import type { CheckSession } from "../lib/session.ts";
+import type { AdviceGroup, ConvertedFile, FixFinding, SessionSummary } from "../lib/types.ts";
 
 // ---- through the session: a song with one sample at the given rate, its default fixes ticked ----
 

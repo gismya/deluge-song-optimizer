@@ -7,7 +7,29 @@
 // rename fails, the original goes back. The samples go first and the song last, so the song never names a file that
 // isn't there.
 
-import type { CardFs, Optimized, Package, PlannedFile, WritePlan, WriteProgress } from "./types.ts";
+import type { CardFs, Optimized, Package } from "./types.ts";
+
+export interface PlannedFile {
+	path: string;
+	data: Uint8Array;
+	/** It replaces the file of that name on the card. */
+	replace?: boolean;
+}
+
+/** What a write-back writes, and the converted files already on the card. */
+export interface WritePlan {
+	files: PlannedFile[];
+	reused: string[];
+	songName: string;
+}
+
+export interface WriteProgress {
+	file: string;
+	index: number;
+	count: number;
+	done: number;
+	total: number;
+}
 
 /**
  * A write-back that stopped: what it finished (whole, under their real names), whether the temporary file it was

@@ -4,7 +4,8 @@
 
 import { writePlan, writeToDevice, touchedFolders, WriteError } from "../lib/writeback.ts";
 import { base, joinAnd, plural, size, songTitle } from "../lib/words.ts";
-import type { TransferStats, WritePlan } from "../lib/types.ts";
+import type { WritePlan } from "../lib/writeback.ts";
+import type { TransferStats } from "../lib/types.ts";
 import { $, h, messageOf, progress } from "./dom.ts";
 import { rateOf, secs, transferText } from "./transfer.ts";
 import { checked, opened, state, words } from "./state.ts";

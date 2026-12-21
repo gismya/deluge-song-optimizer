@@ -5,16 +5,11 @@ import { RULES, leftOut } from "./rules.ts";
 import type { AdviceFinding, AdviceGroup, AdviceItem, Finding, FixFinding, Rule, RuleId, SoundRecord } from "./types.ts";
 
 /**
- * adviceGroups(findings, records, selected, rules) -> [{rule, title, gist, why, learnMore, items, silent, solved}]
+ * adviceGroups(findings, records, selected, rules) -> AdviceGroup[]
  * findings: runRules(analysis, {rules}). records: soundRecords(analysis). selected: the ticked fix ids, implied ones
  * included. rules: the table the findings came from (RULES).
  * - One group per advice rule, in the rules table's order (heaviest first); a group whose every item is solved goes
- *   last.
- * - items: [{finding, solvedByFix, stillStereo}]. `solvedByFix`: the title of its `solvedBy` fix when that's ticked for
- *   its file, else null. `stillStereo`: a stereo file it plays (finding.stereoFiles) has no ticked `mono` fix, so the
- *   sound still does twice the work.
- * - silent: how many of its findings are about a sound no clip plays (rules.ts leftOut). They're left out of items, and
- *   a group left with no items goes.
+ *   last, and a group left with no items goes.
  */
 export function adviceGroups(
 	findings: readonly Finding[],

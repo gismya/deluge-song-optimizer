@@ -12,7 +12,31 @@
 
 import { decodable } from "./analyze.ts";
 import { playsNotes } from "./songxml.ts";
-import type { AnalysisFile, AudioClipInfo, AudioClipVoices, Envelope, ResolvedRef, SongScan, Note, Section, Sound, SoundRecord, Tail, VoiceEstimate, VoiceModel } from "./types.ts";
+import type { AnalysisFile, AudioClipInfo, Envelope, ResolvedRef, SongScan, Note, Sound, SoundRecord, Tail, VoiceModel } from "./types.ts";
+
+/** An audio clip in the voice estimate: one voice. */
+export interface AudioClipVoices {
+	name: string;
+	audioClip: true;
+	avg: number;
+	peak: number;
+	plays: true;
+	arp: false;
+}
+
+/** The clips launched together: each sound or audio track with its busiest clip in it. */
+export interface Section {
+	section: number;
+	avg: number;
+	peak: number;
+	sounds: Map<number | string, { name: string; avg: number; peak: number }>;
+}
+
+export interface VoiceEstimate {
+	sounds: (SoundRecord | AudioClipVoices)[];
+	sections: Section[];
+	busiest: Section | null;
+}
 
 /** What the voice estimate reads of an analysis (an Analysis is one). */
 export interface VoiceSource {

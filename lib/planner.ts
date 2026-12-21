@@ -25,20 +25,46 @@ import type {
 	Analysis,
 	AnalysisFile,
 	AudioInfo,
-	BuildOptions,
 	Change,
-	ConvertResult,
 	FileOp,
 	Finding,
 	Optimized,
 	OutputEntry,
-	OutputFormat,
 	Package,
 	Position,
 	PositionName,
 	Positions,
+	ReplaceOptions,
 	Smpl,
 } from "./types.ts";
+
+/** What convertFile writes. */
+export interface OutputFormat {
+	channels: number;
+	rate: number;
+	bits: number;
+	frames: number;
+}
+
+export interface ConvertResult {
+	data: Uint8Array;
+	oldFrames: number;
+	newFrames: number;
+	resampled: boolean;
+	summary: string;
+}
+
+/** buildOptimized's progress per file; file null at the end. */
+export type BuildProgress = { done: number; total: number; file: string } | { done: number; total: number; file: null };
+
+export interface BuildOptions extends Partial<ReplaceOptions> {
+	onProgress?: (p: BuildProgress) => void;
+	yieldEvery?: () => Promise<unknown>;
+	/** false: leave out the unchanged samples (and don't read them). */
+	includeUnchanged?: boolean;
+	/** Lower-case paths to treat as taken (names this page zipped or wrote before). */
+	reserved?: ReadonlySet<string>;
+}
 
 const splitExt = (p: string): [string, string] => {
 	const slash = p.lastIndexOf("/");

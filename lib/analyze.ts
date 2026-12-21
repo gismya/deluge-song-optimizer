@@ -6,7 +6,12 @@ import { cp437ToUnicode } from "./cp437.ts";
 import { parseAudio, decodeAudio, loadProblems, bothChannels } from "./audio.ts";
 import { classifyStereo } from "./mono.ts";
 import { entryAt } from "./package.ts";
-import type { Analysis, AnalysisFile, AnalyzeProgress, AudioInfo, OtherUsers, Package, PackageEntry, ResolvedRef } from "./types.ts";
+import type { Analysis, AnalysisFile, AudioInfo, OtherUsers, Package, PackageEntry, ResolvedRef } from "./types.ts";
+
+/** analyze()'s progress: a file's header or its whole audio being read, then the end (file null). */
+export type AnalyzeProgress =
+	| { phase: "header" | "audio"; done: number; total: number; file: string; bytesTotal: number }
+	| { phase?: undefined; done: number; total: number; file: null; bytesTotal?: undefined };
 
 export const latin1Decode = (bytes: Uint8Array): string => {
 	let s = "";

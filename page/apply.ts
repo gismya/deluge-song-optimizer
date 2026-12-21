@@ -3,7 +3,8 @@
 // and the write both use.
 
 import { base, joinAnd, plural, size, songTitle } from "../lib/words.ts";
-import type { BuildOptions, BuildProgress, Optimized } from "../lib/types.ts";
+import type { BuildOptions, BuildProgress } from "../lib/planner.ts";
+import type { Optimized } from "../lib/types.ts";
 import { $, h, progress } from "./dom.ts";
 import { checked, opened, state, words } from "./state.ts";
 
