@@ -1,0 +1,128 @@
+# Development
+
+## Run it
+
+    python3 -m http.server
+
+Open <http://localhost:8000/>. ES modules don't load over `file://`. There are no dependencies and no build step.
+
+"Try an example song" opens `DEMO`, a made-up song with generated samples, built in the browser (`lib/example.js`).
+It trips every check except "Many sounds" and "Other songs use these samples too".
+
+## The test URL: `?fake-deluge=<zip>`
+
+    node tools/make_test_package.js test_package.zip --small
+    # open http://localhost:8000/?fake-deluge=test_package.zip
+
+This puts a pretend Deluge behind "Connect to the Deluge", with a card that holds the zip's files
+(`tools/fake_midi.js` over `test/fake_deluge.js`), so the USB mode can be tried without hardware.
+
+- The page fetches the zip relative to itself and swaps Web MIDI for the fake before anything else runs. Any zip laid
+  out like a card works.
+- The fake answers as `smsysex.cpp` does, with its limits (4 open files, 1024-byte messages), paced at about the real
+  Deluge's 130 KB/s.
+- Writes go to the fake card in memory. `fakeDeluge.snapshot()` in the console shows it, and a reload starts again
+  from the zip.
+- It never sends MIDI clock.
+- `.assetsignore` keeps `tools/` and `test/` off the site, so the flag does nothing there.
+
+The test package (`tools/make_test_package.js`; `--small` makes LONG.WAV 200k frames) holds the firmware-saved
+`test/fixtures/kit_song.XML` with generated WAVs, and the example song.
+
+## Tests
+
+    npm test
+
+The tests cover pure logic only (`lib/` has no DOM), and GitHub Actions runs them on every push and pull request.
+`test/sysexfs.test.js` and `test/device.test.js` cover the USB mode against the fake Deluge:
+
+- packing and framing;
+- chunked reads and writes;
+- the open-file limit;
+- lost replies;
+- write-then-rename, and cleanup on an error;
+- replacing originals;
+- the whole flow (the card gains exactly the new song and `_OPT_` files).
+
+### Against real firmware
+
+These run from a checkout of [gismya/deluge-generative](https://github.com/gismya/deluge-generative) with this repo
+at `contrib/song_optimizer`. They use its emulator, its `./dbt` and its USB scripts:
+
+    # delugemu (a ./dbt build release; takes an emulator slot). Over the DIN port: with the pinned delugemu
+    # (nightly-20261102-23d1e74) the firmware's USB-MIDI output reaches the host but nothing sent to it arrives, so
+    # --link usb gets no reply. DIN SysEx goes to the same file handler (io/midi/midi_engine.cpp:677-682).
+    python3 contrib/song_optimizer/tools/emu_usb_check.py --firmware $PWD/build/Release/deluge.elf --work /tmp/sopt-emu
+    # the Deluge on the desk (shared lock; writes only SONGS/OPTIMIZER_TEST*.XML and SAMPLES/OPTIMIZER_TEST/, then
+    # deletes them)
+    ./dbt exec "python3 contrib/song_optimizer/tools/midi_socket_bridge.py -- node contrib/song_optimizer/tools/device_run.mjs --socket {sock} --seed --cleanup --measure-read"
+
+## Adding a check
+
+Each check is one entry in the `RULES` table in `lib/rules.js`. The comment at the top of that file describes the
+fields:
+
+- `id`, `kind` (`error`, `fix` or `advice`) and `title`;
+- `gist`, a dozen words, and `when`, what makes it fire;
+- `ticked`, for fixes: whether the box starts ticked;
+- `why`, `cite` (where in the firmware the rule comes from) and `learnMore`, a Deluge Community docs page that says
+  more than the card does;
+- `detect(analysis)`, which returns the findings.
+
+A fix finding adds `apply(op)`. The report and `help.html` both render from this table, and a test checks every rule
+has its help fields. Add the rule's id to `ADVICE_ORDER` in `app.js` for an advice card, and make the example song
+(`lib/example.js`) trip it.
+
+The settings come from the sound and from each clip that plays it: a synth clip's `soundParams`, a kit row's `noteRow`
+`soundParams`. That includes automation in either of the firmware's param forms (`0x` + value + nodes on 1.3, `1:` +
+value + offsets on 1.4; `paramValues` in `lib/songxml.js`). A rule takes the setting's heaviest value. A synth's
+arpeggiator is read from its clips, where the firmware keeps it.
+
+## What the output is
+
+- Converted files get new names next to the originals, named after their content: `KICK_OPT_1A2B3C4D.WAV`, the
+  CRC-32 of the converted file. The page sees only the package, not the card, so an `_OPT` file already on the card
+  can only share the name if it holds the same audio.
+- The song is written as a new song (`SONGS/<NAME> OPT.XML`) with every reference repointed. A reference found only
+  through the collect-media folder (`SONGS/<song>/…`) is written out in full, since the new song name breaks that
+  fallback.
+- A zip from files holds the new song, every sample it uses and `OPTIMIZED.txt`. A zip from the Deluge holds only the
+  new files, since the rest is on the card already.
+- Other songs and presets keep the originals: a resampled file under the old name would break their sample positions.
+- Experimental, off by default and a choice per song: "Replace the original song" writes the song under its own name.
+  "Replace the original samples" keeps each converted WAV's name; an AIFF still gets a new `.wav` name. A replaced,
+  resampled sample has its points moved in this song only.
+- The song XML is never re-serialized. The scanner (`lib/songxml.js`) records each value's byte span and the planner
+  splices new values in, so every other byte stays as the firmware wrote it: raw `&`, CP437 names, element or
+  attribute form, several top-level elements.
+- Every written WAV is format tag 1, 16-bit (24 if the depth wasn't reduced), 1-2 channels. It has `fmt `, then
+  `smpl`/`inst` (kept), then `data` last: a chunk after `data` costs a cluster read at load (`audio_file.cpp:64-71`).
+- Wavetables (a wavetable osc, or a `clm ` chunk) are never touched (`audio_file.cpp:107-119`).
+- There's no "convert to 32-bit": it's never cheaper. 32-bit takes twice the RAM and SD reading of 16-bit, and float
+  costs a pass on every load.
+
+## Hosting
+
+The page is a Cloudflare Worker with static assets only: there's no Worker code, so nothing runs server-side.
+
+- `wrangler.jsonc` names it.
+- `.assetsignore` keeps `test/`, `tools/`, `docs/` and the README off the site.
+- `_headers` sets a strict Content-Security-Policy plus `Permissions-Policy: midi=(self)`.
+
+HTTPS is what lets Web MIDI with SysEx work. To publish (after `npx wrangler login` to the account):
+
+    npx wrangler deploy
+
+## Not done yet
+
+- No peak SD read-rate estimate for the song.
+- No trimming past the zone end, no dedupe of identical files, no baking of transpose.
+- Work runs on the main thread, yielding between files.
+- A zip is held in memory whole; whole-card folder drops read every file lazily.
+- Files read whole for the analysis over USB are kept in memory for the page's lifetime.
+- Folder input and drag-and-drop weren't exercised by browser automation (the zip input was).
+- Web MIDI to the real Deluge wasn't automated: the embedded browser refuses SysEx permission. The browser check
+  drove the page through the fake Deluge, and the real Deluge was driven from Node with the same `lib/` code.
+- delugemu's USB-MIDI doesn't deliver host input with the pinned build, so the emulator check runs over DIN.
+- The songs this writes have been checked against the firmware's load rules in code and on 91 real songs, but not
+  loaded and played on a Deluge yet.
