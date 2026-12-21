@@ -337,14 +337,13 @@ function simulateAll(a: VoiceSource, plain: { sound: Sound; record: SoundRecord 
 }
 
 /**
- * soundRecords(analysis) -> one record per sound, in analysis.sounds order: what the rules and the page read about a
- * sound, so each question has one answer. Worked out once per analysis.
- * {index, name, plays, hasNotes, tail, avg, peak, arp, stereoFiles, model}
+ * One SoundRecord (types.ts) per sound, in analysis.sounds order: what the rules and the page read about a sound, so
+ * each question has one answer. Worked out once per analysis.
  * - plays: a clip plays a note of it, in a row that isn't muted (songxml.ts playsNotes). A sound that doesn't play
  *   costs no voices.
  * - hasNotes: some row has notes, muted rows too: a muted row's notes play again when it's unmuted, so only a row
  *   without notes is removable.
- * - tail: {kind: "release" | "decay" | "sample", long} (tailOf).
+ * - tail: tailOf's.
  * - avg, peak: its voices over its busiest clip; null when the song has no tempo (or the simulation failed).
  * - stereoFiles: the stereo files it plays, by path.
  * - model: its voiceModel.
@@ -359,10 +358,9 @@ export function recordOf(a: VoiceSource, sound: Sound): SoundRecord {
 }
 
 /**
- * estimateVoices(analysis) -> {sounds, sections: [{section, avg, peak, sounds}], busiest} or null when the song has no
- * tempo. sounds: soundRecords(analysis), then one entry per audio clip ({name, audioClip: true, avg: 1, peak: 1}). A
- * section is its clips launched together; a track plays one clip at a time, so each sound (or audio track) counts with
- * its busiest clip in the section, and the section's avg adds those up. section.sounds: Map(key -> {name, avg, peak}).
+ * The song's VoiceEstimate (above), or null when the song has no tempo. Its sounds are soundRecords(analysis), then one
+ * per audio clip (a voice each). A section is its clips launched together; a track plays one clip at a time, so each
+ * sound (or audio track) counts with its busiest clip in the section, and the section's avg adds those up.
  */
 export function estimateVoices(a: VoiceSource): VoiceEstimate | null {
 	const w = work(a);

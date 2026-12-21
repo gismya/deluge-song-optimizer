@@ -74,7 +74,7 @@ export async function loadPackage(make: () => Promise<Package>, src: Source): Pr
 	}
 }
 
-// A made-up song with generated samples (lib/example.js), built in the browser: nothing to download.
+// A made-up song with generated samples (lib/example.ts), built in the browser: nothing to download.
 $("try-example").addEventListener("click", () =>
 	loadPackage(
 		async () => {

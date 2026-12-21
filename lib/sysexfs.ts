@@ -185,7 +185,7 @@ export class SysexFs implements CardFs {
 	/**
 	 * One request with retries. op: the JSON key; args: its object; data: a write's block.
 	 * match(body, data): is this reply ours (guards against a late reply on a reused id).
-	 * Returns {body, data, tries}. Throws SysexTimeoutError after 1 + retries lost replies.
+	 * Throws SysexTimeoutError after 1 + retries lost replies.
 	 */
 	async request<O extends Op>(
 		op: O,

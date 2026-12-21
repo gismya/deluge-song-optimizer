@@ -161,9 +161,9 @@ so the Node there needs type stripping (22.18 or later):
 
 ## Adding a check
 
-Each check is one entry in the `RULES` table in `lib/rules.ts`. The comment at the top of that file describes the
-fields, and `lib/types.ts` types them (`Rule`, a union by `kind`; what `detect` returns is `ErrorDetected`,
-`FixDetected` or `AdviceDetected`), so `npm run typecheck` says when an entry or a finding misses one:
+Each check is one entry in the `RULES` table in `lib/rules.ts`. `lib/types.ts` types the fields (`Rule`, a union by
+`kind`; what `detect` returns is `ErrorDetected`, `FixDetected` or `AdviceDetected`), so `npm run typecheck` says when
+an entry or a finding misses one, and the comment at the top of `lib/rules.ts` says what the types can't:
 
 - `id`, `kind` (`error`, `fix` or `advice`) and `title`. The id goes in `RuleId` in `lib/types.ts` too (a test checks
   the two match);

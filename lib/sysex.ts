@@ -204,7 +204,7 @@ export function encodeRequest(msgId: number, json: RequestJson, data: Uint8Array
 	return out;
 }
 
-/** A reply message -> {cmd, msgId, json, data} or null if it isn't a file-protocol message. */
+/** A reply message decoded, or null if it isn't a file-protocol message. */
 export function decodeMessage(msg: Uint8Array): DecodedMessage | null {
 	if (msg.length < 9 || msg[msg.length - 1] !== 0xf7) return null;
 	for (let i = 0; i < HEADER.length; i++) if (msg[i] !== HEADER[i]) return null;

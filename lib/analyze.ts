@@ -80,9 +80,7 @@ export function decodable(info: AudioInfo): boolean {
 }
 
 /**
- * analyze(pkg, songPath) -> {songPath, songText, scan, refs, files: Map(resolvedPath -> file), sounds, audioClips,
- *   reverbSenders, analogDelays, onCard}
- * file: {path, size, info, problems, refs, users, wavetable, stereo (classifyStereo result or null)}
+ * One song, analysed: its Analysis (types.ts), with an AnalysisFile per file its references resolve to.
  * onCard: the package is the Deluge's card (over USB), so a missing file isn't on the card, not only missing from what
  * was opened.
  */

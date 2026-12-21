@@ -24,8 +24,7 @@ function cardRootPrefix(paths: string[]): string {
 }
 
 /**
- * files: [{name, size, read: async () => Uint8Array}] (zip entries, File objects wrapped, ...).
- * Returns {paths, songs, get(path), prefix}. get() matches case-insensitively, as FatFS does.
+ * A package from files (zip entries, File objects wrapped, ...). get() matches case-insensitively, as FatFS does.
  */
 export function packageFromFiles(files: readonly FileSource[]): FilesPackage {
 	const all = files.map((f) => ({ ...f, name: clean(f.name) })).filter((f) => !junk(f.name));
@@ -48,9 +47,10 @@ export async function packageFromZip(zipEntries: readonly FileSource[]): Promise
 
 // ---- a Deluge over USB (lib/sysexfs.ts) ----
 //
-// The link runs at about 200 KB/s, so nothing is read until it's needed: folders are listed when a song's references
-// point into them, a sample's header is read on its own (readHead), and a whole file only when the analysis needs the
-// audio (stereo classification) or the planner converts it. Whole reads are kept, so nothing is fetched twice.
+// The link reads at about 130 KB/s (docs/usb.md, Measured), so nothing is read until it's needed: folders are listed
+// when a song's references point into them, a sample's header is read on its own (readHead), and a whole file only
+// when the analysis needs the audio (stereo classification) or the planner converts it. Whole reads are kept, so
+// nothing is fetched twice.
 
 const NOT_THERE = new Set<unknown>([FR.NO_FILE, FR.NO_PATH]);
 

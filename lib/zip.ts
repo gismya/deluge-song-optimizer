@@ -32,7 +32,7 @@ function latin1(bytes: Uint8Array): string {
 }
 
 /**
- * Parse a zip's central directory. Returns [{name, size, read: async () => Uint8Array}], directories skipped.
+ * Parse a zip's central directory: a FileSource per file, directories skipped.
  * Entry data is inflated only when read() is called.
  */
 export function readZip(bytes: Uint8Array<ArrayBuffer>): FileSource[] {

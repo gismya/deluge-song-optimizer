@@ -302,9 +302,8 @@ function soundInfo(s: XmlNode, index: number, clips: SoundClip[] = []): Sound {
 }
 
 /**
- * Scan a song. Returns {firmwareVersion, refs, sounds, audioClips}.
- * ref: {owner, attr, path, span:{start,end}, active, wavetable, positions:{name:{value,start,end}}, context}
- *   active = the firmware loads it (osc type sample/wavetable; sound.cpp:4351-4363), wavetable = a wavetable osc/range.
+ * Scan a song: its SongScan (types.ts). A ref is `active` when the firmware loads it (osc type sample or wavetable;
+ * sound.cpp:4351-4363), `wavetable` for a wavetable osc or range.
  */
 export function scanSong(text: string): SongScan {
 	const { roots } = parseXml(text);

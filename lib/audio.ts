@@ -17,8 +17,7 @@ function ext80ToNumber(v: DataView, o: number): number {
  * Parse an audio file's header. Never throws: an unknown file gives container null.
  * bytes may be the file's first part only (a header read over USB): then pass the whole file's size as fileSize, and
  * chunks past the end of bytes (often smpl, after data) aren't seen.
- * Returns {container, formatTag, extensible, float, channels, rate, bits, frames, dataOffset, dataBytes,
- *          chunks: [{id, offset, size}], dataLast, smpl, inst, clm, commSize, size}
+ * Returns its AudioInfo (types.ts).
  */
 export function parseAudio(bytes: Uint8Array, fileSize = bytes.length): AudioInfo {
 	const info: AudioInfo = {

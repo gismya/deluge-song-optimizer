@@ -1,31 +1,21 @@
 // The diagnostics: one table entry per rule. Adding a rule = adding an entry, where it belongs in the table.
 //
-// Entry: {id, kind: "fix" | "advice" | "error", title, gist, when, ticked?, heavy?, why?, cite, learnMore?,
-//   detect(analysis, earlier, context) -> [finding fields]}
-//   The table's order is the page's: errors, then fixes, then advice heaviest first. The advice cards (report.ts) and
+// The shapes are typed in types.ts, field by field: Rule (an entry), ErrorDetected / FixDetected / AdviceDetected
+// (what an entry's detect() returns for each kind), RuleContext (what detect() knows beside the analysis) and Finding
+// (what runRules makes of them). What the types can't say:
+// - The table's order is the page's: errors, then fixes, then advice heaviest first. The advice cards (report.ts) and
 //   help.html list the checks in this order, so put a new advice rule where its weight is.
-//   `heavy` (advice): a setting heavy enough that voice PRIORITY matters (A-priority). `earlier`: the findings of the
-//   rules above this one in the table, for a rule that builds on them (A-priority). `context`: what's known beside the
-//   analysis, {otherUsers, rules}: which other songs use its files (analyze.ts otherSongUsers), or null until they're
-//   read, and the table runRules runs (A-priority reads `heavy` from it).
-//   `learnMore` {label, url}: a Deluge Community docs page that tells more than the card does (menu paths, the
-//   settings around it, an alternative), not one that only restates it.
-//   help.html lists every rule from these: `gist` is its one line (a dozen words), `when` says in plain words what makes
-//   it fire, `ticked` (fixes) whether its box starts ticked. `mono` (fixes): it makes a stereo file mono, so a sound
-//   that plays it stops doing twice the work (report.ts).
-//   A finding: {message, file?, label?, saves?: ["CPU","RAM","SD"], changesSound?: string|false, restores?, defaultOn?,
-//   apply?(op), sound?, solvedBy?}
-//   `sound`: the index of the sound an advice finding is about (analysis.sounds, soundRecords; recordOf(a, s) reads a
-//   sound's record). The page leaves a finding about a sound no clip plays out of its card and counts it (leftOut), so
-//   a rule leaves `plays` to it. `solvedBy`: the fix rule whose ticked fix on the
-//   finding's `file` takes care of it alone.
-//   kind "fix" findings get a checkbox, grouped by file on the page: `label` is the short text next to it ("48 kHz →
-//   44.1 kHz"), `message` the per-file detail, and the rule's `why` is said once for all its files. apply(op) adds the
-//   change to that file's conversion (planner.ts). `restores` marks a fix that makes an unplayable sample play.
-//   Wording is for musicians: no firmware jargon in title, label, message or why; the firmware lives in `cite`.
-//   `cite` says where in the firmware the rule comes from (src/deluge/...).
-//   The shapes are typed in types.ts: Rule (an entry), ErrorDetected / FixDetected / AdviceDetected (what detect()
-//   returns for each kind) and Finding (what runRules makes of them).
+// - A rule that builds on others (A-priority) reads `earlier`, the findings of the rules above it, and `heavy` from
+//   the table in its context.
+// - `learnMore`: a Deluge Community docs page that tells more than the card does (menu paths, the settings around it,
+//   an alternative), not one that only restates it.
+// - An advice finding about one sound names it (`sound`). The page leaves a finding about a sound no clip plays out of
+//   its card and counts it (leftOut), so a rule leaves `plays` to it.
+// - Fix findings get a checkbox, grouped by file on the page: `label` by the box ("48 kHz → 44.1 kHz"), `message` the
+//   per-file detail, and the rule's `why` said once for all its files. apply(op) adds the change to that file's
+//   conversion (planner.ts).
+// - Wording is for musicians: no firmware jargon in title, label, message or why; the firmware lives in `cite`, as
+//   file:lines under src/deluge/ at the commit in firmware.ts.
 
 import { decodable } from "./analyze.ts";
 import { recordOf, soundRecords } from "./load.ts";
@@ -687,7 +677,7 @@ export const RULES: Rule[] = [
 export const leftOut = (records: readonly Pick<SoundRecord, "plays">[], f: Finding): boolean => f.kind === "advice" && f.sound != null && records[f.sound]?.plays === false;
 
 /**
- * Run every rule, in the table's order. Returns findings with {id, rule, kind, title, cite, ...detected fields}.
+ * Run every rule, in the table's order. Each finding is the rule's FindingHead (types.ts) with what it detected.
  * otherUsers: which other songs use the analysis's files (analyze.ts otherSongUsers), once they've been read.
  */
 export function runRules(analysis: Analysis, { otherUsers = null, rules = RULES }: { otherUsers?: OtherUsers | null; rules?: readonly Rule[] } = {}): Finding[] {

@@ -52,7 +52,7 @@ const dirOf = (p: string): string => (p.lastIndexOf("/") < 0 ? "" : p.slice(0, p
 
 /**
  * What a write-back writes: the new song and each converted sample the card doesn't hold yet.
- * out: buildOptimized()'s result. Returns {files: [{path, data}], reused: [path], songName}.
+ * out: buildOptimized()'s result.
  * Throws if a file to write is already on the card (the planner picks free names, so that's a bug or a stale listing).
  */
 export function writePlan(pkg: Package, out: Optimized): WritePlan {
@@ -81,9 +81,8 @@ export async function tempName(fs: Pick<CardFs, "stat">, path: string, ext = "TM
 }
 
 /**
- * Write plan.files to the card. onProgress({file, index, count, done, total}) per block, where done/total count
- * bytes over the whole write. Returns {written: [path], leftovers: [path]} (leftovers: replaced originals it couldn't
- * delete). On an error, throws a WriteError with its message, what it finished and its temp file.
+ * Write plan.files to the card. onProgress per block, where done/total count bytes over the whole write. leftovers:
+ * replaced originals it couldn't delete. On an error, throws a WriteError with its message, what it finished and its temp file.
  */
 export async function writeToDevice(
 	fs: CardFs,

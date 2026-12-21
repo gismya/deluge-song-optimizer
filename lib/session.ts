@@ -52,7 +52,7 @@ export interface CheckSession {
 }
 
 /**
- * checkSession(pkg, analysis, {reserved, rules}) -> session
+ * A CheckSession (above) for one checked song.
  *   pkg, analysis: what analyze(pkg, songPath) read. reserved: lower-case song paths this page zipped or wrote before
  *   (a live Set the page owns for the package), so the next song name is really free. rules: the rules table (RULES).
  */

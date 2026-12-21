@@ -103,7 +103,7 @@ export function newSongName(pkg: Package, songPath: string, { reserved = new Set
 /** Whether a converted file keeps its name, replacing the original: with replaceSamples, a WAV does; an AIFF doesn't. */
 export const replacesOriginal = (path: string, replaceSamples: boolean): boolean => replaceSamples && /\.wav$/i.test(path);
 
-/** Per-file conversion ops from the ticked fix findings: Map path -> {rate?, mono?, bits?, format?, fixes: []}. */
+/** Per-file conversion ops (FileOp) from the ticked fix findings, by path. */
 export function fileOps(findings: readonly Finding[], selected: ReadonlySet<string>): Map<string, FileOp> {
 	const ops = new Map<string, FileOp>();
 	for (const f of findings) {
@@ -147,7 +147,7 @@ export function convertedSize(info: AudioInfo, op: Omit<FileOp, "fixes">): numbe
 	return 12 + chunk(16) + (info.smpl ? chunk(info.smpl.raw.length) : 0) + (info.inst ? chunk(info.inst.length) : 0) + chunk((frames * channels * bits) / 8);
 }
 
-/** Convert one file's bytes by op. Returns {data, info (of the output), oldFrames, newFrames, summary}. */
+/** Convert one file's bytes by op. The result's info is the output's. */
 export function convertFile(bytes: Uint8Array, op: Omit<FileOp, "fixes">): ConvertResult {
 	const info = parseAudio(bytes);
 	const out = outputFormat(info, op);
@@ -200,9 +200,9 @@ const latin1Encode = (s: string): Uint8Array => {
 };
 
 /**
- * Build the optimized package. Returns {songName, entries: [{name, data, kind, existing}], notes, changes}.
- * kind: "song", "converted" (a new _OPT file), "sample" (an unchanged one) or "notes"; existing: the package already
- * holds this exact file (a converted file from an earlier run).
+ * Build the optimized package (Optimized, types.ts). An entry's kind: "song", "converted" (a new _OPT file), "sample"
+ * (an unchanged one) or "notes"; existing: the package already holds this exact file (a converted file from an earlier
+ * run).
  * selected: Set of finding ids that are ticked. includeUnchanged: false leaves out the unchanged samples (and doesn't
  * read them): writing back to a card only needs the new files.
  */
