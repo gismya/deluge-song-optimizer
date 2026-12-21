@@ -136,6 +136,16 @@ async function loadPackage(make, src) {
 	}
 }
 
+// A made-up song with generated samples (lib/example.js), built in the browser: nothing to download.
+$("try-example").addEventListener("click", () =>
+	loadPackage(
+		async () => {
+			const { exampleFiles } = await import("./lib/example.js");
+			return packageFromFiles(exampleFiles().map((f) => ({ name: f.name, size: f.data.length, read: async () => f.data })));
+		},
+		{ kind: "Opened", name: "the example song (made up, with generated samples)" },
+	),
+);
 $("pick-zip-btn").addEventListener("click", () => $("pick-zip").click());
 $("pick-folder-btn").addEventListener("click", () => $("pick-folder").click());
 

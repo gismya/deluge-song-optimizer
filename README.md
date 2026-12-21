@@ -16,12 +16,24 @@ ES modules don't load over `file://`, so serve the folder:
 Open <http://localhost:8000/>. Drop a zip, or a folder (a whole SD card works), pick the song, read the report, tick
 the fixes, and download the optimized package. Copy the zip's contents onto the card root.
 
-A test package: `node tools/make_test_package.js /tmp/test_package.zip` (add `--small` for a 200k-frame LONG.WAV).
-It holds the firmware-saved `test/fixtures/kit_song.XML` with generated WAVs, and a hand-written `DEMO.XML` that
-hits every rule.
+"Try an example song" opens `DEMO`, a made-up song with generated samples that trips every check but "Many sounds"
+and "Other songs use these samples" (`lib/example.js`, built in the browser: nothing to download).
 
-`help.html` lists every check (from each rule's `when`, `why` and `cite` in `lib/rules.js`), the report's other
-numbers, and the `?fake-deluge=` test URL. It's linked from the page's header.
+A test package: `node tools/make_test_package.js /tmp/test_package.zip` (add `--small` for a 200k-frame LONG.WAV).
+It holds the firmware-saved `test/fixtures/kit_song.XML` with generated WAVs, and the example song.
+
+### The test URL: `?fake-deluge=<zip>`
+
+`http://localhost:8000/?fake-deluge=test_package.zip` puts a pretend Deluge behind "Connect to the Deluge" whose card
+holds the zip's files (`tools/fake_midi.js` over `test/fake_deluge.js`), so the USB mode can be tried without
+hardware. The page fetches the zip relative to itself and swaps Web MIDI for the fake before anything else runs; any
+zip laid out like a card works. The fake answers as `smsysex.cpp` does, with its limits (4 open files, 1024-byte
+messages), paced at about the real Deluge's 130 KB/s. Writes go to the fake card in memory: `fakeDeluge.snapshot()`
+in the console shows it, and a reload starts again from the zip. It never sends MIDI clock. `.assetsignore` keeps
+`tools/` and `test/` off the site, so the flag does nothing there.
+
+`help.html` lists every check from the rules table (each rule's `gist`, `ticked`, `when`, `why` and `cite` in
+`lib/rules.js`), what the report's numbers mean and what isn't checked yet. It's linked from the page's header.
 
 ## Hosting
 

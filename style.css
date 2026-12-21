@@ -648,6 +648,14 @@ dialog form {
 .warn {
 	color: var(--warn);
 }
+.example-row {
+	margin: 0.75rem 0 0;
+	color: var(--muted);
+}
+.example-row button.link {
+	font-size: inherit;
+}
+
 /* help.html */
 .help-link {
 	font-size: 0.9rem;
@@ -656,30 +664,64 @@ dialog form {
 .help h2 {
 	margin-top: 0;
 }
-ul.toc {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4rem 1.25rem;
+.help h3 {
+	margin: 1.25rem 0 0.4rem;
+}
+ul.summary {
+	padding-left: 1.25rem;
+	margin: 0.75rem 0;
+}
+ul.summary li {
+	margin: 0.2rem 0;
+}
+ul.checks {
 	list-style: none;
 	padding: 0;
-	margin: 1rem 0 0;
+	margin: 0;
+	border-top: 1px solid var(--line);
+}
+ul.checks > li {
+	border-bottom: 1px solid var(--line);
+}
+ul.checks summary {
+	color: var(--fg);
+	font-weight: 400;
+	padding: 0.45rem 0;
+}
+ul.checks summary .name {
+	font-weight: 600;
+}
+ul.checks summary .gist {
+	color: var(--muted);
+}
+ul.checks summary .tag {
+	margin-left: 0.5rem;
+	font-size: 0.75rem;
+}
+ul.checks details > :not(summary) {
+	margin: 0 0 0.5rem 1.1rem;
+}
+ul.checks details > p {
+	font-size: 0.95rem;
 }
 dl.help-list dt {
 	font-weight: 600;
-	margin-top: 1rem;
+	margin-top: 0.75rem;
 }
 dl.help-list dd {
-	margin: 0.2rem 0 0;
+	margin: 0.1rem 0 0;
 }
-.help ul.findings > li p {
-	margin: 0.35rem 0 0;
+ul.compact {
+	margin: 0;
+	padding-left: 1.25rem;
 }
-.help ol.next-steps pre {
-	margin: 0.4rem 0;
+details.dev {
+	margin: 1rem 0.25rem;
 }
 a {
 	color: var(--accent);
 }
+
 [hidden] {
 	display: none !important;
 }

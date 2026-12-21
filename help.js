@@ -3,22 +3,9 @@
 import { RULES } from "./lib/rules.js";
 
 const KINDS = [
-	{
-		kind: "error",
-		title: "Problems",
-		intro: "Samples that won't play. The report lists these first.",
-	},
-	{
-		kind: "fix",
-		title: "Sample fixes",
-		intro:
-			"Changes the page makes to the samples, each a box you can tick or untick. Converted samples get new names next to the originals, and the song is saved as a new song that points at them, so nothing you have is overwritten.",
-	},
-	{
-		kind: "advice",
-		title: "Settings to look at on the Deluge",
-		intro: "Things the page can't change, but you can, in the song on the Deluge. The report names the sounds each one applies to.",
-	},
+	{ kind: "error", title: "Problems" },
+	{ kind: "fix", title: "Sample fixes" },
+	{ kind: "advice", title: "Settings on the Deluge" },
 ];
 
 function h(tag, props = {}, ...children) {
@@ -28,30 +15,37 @@ function h(tag, props = {}, ...children) {
 	return el;
 }
 
-const box = h("input", { type: "checkbox", id: "show-cites" });
-box.addEventListener("change", () => document.body.classList.toggle("show-cites", box.checked));
+const check = (r) =>
+	h(
+		"li",
+		{ id: r.id },
+		h(
+			"details",
+			{},
+			h(
+				"summary",
+				{},
+				h("span", { class: `name${r.kind === "error" ? " bad" : ""}` }, r.title),
+				h("span", { class: "gist" }, ` — ${r.gist}`),
+				r.ticked != null ? h("span", { class: `tag${r.ticked ? " saves" : ""}` }, r.ticked ? "ticked" : "not ticked") : null,
+			),
+			h("p", {}, h("b", {}, "Shows up when: "), r.when),
+			r.why ? h("p", {}, r.why) : null,
+			h("div", { class: "cite" }, `Firmware: ${r.cite}`),
+		),
+	);
 
 document.getElementById("checks").replaceChildren(
-	...KINDS.flatMap(({ kind, title, intro }) => {
+	...KINDS.flatMap(({ kind, title }) => {
 		const rules = RULES.filter((r) => r.kind === kind);
-		return [
-			h("h3", {}, `${title} (${rules.length})`),
-			h("p", {}, intro),
-			h(
-				"ul",
-				{ class: "findings" },
-				rules.map((r) =>
-					h(
-						"li",
-						{ class: kind === "error" ? "error" : kind === "advice" ? "advice" : null, id: r.id },
-						h("div", { class: "title" }, r.title),
-						h("p", {}, h("b", {}, "Shows up when: "), r.when),
-						r.why ? h("p", { class: "muted" }, r.why) : null,
-						h("div", { class: "cite" }, `Firmware: ${r.cite}`),
-					),
-				),
-			),
-		];
+		return [h("h3", {}, `${title} (${rules.length})`), h("ul", { class: "checks" }, rules.map(check))];
 	}),
-	h("p", { class: "cite-toggle" }, box, h("label", { for: "show-cites" }, "Show where each check comes from in the Deluge firmware")),
 );
+
+// Open the check a link points at (help.html#A-reverb).
+const target = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1)))?.querySelector("details") : null;
+if (target) target.open = true;
+
+const box = h("input", { type: "checkbox", id: "show-cites" });
+box.addEventListener("change", () => document.body.classList.toggle("show-cites", box.checked));
+document.getElementById("cite-toggle-slot").replaceChildren(box, h("label", { for: "show-cites" }, "Show where each check comes from in the firmware"));

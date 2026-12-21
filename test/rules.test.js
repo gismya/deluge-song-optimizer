@@ -115,11 +115,13 @@ test("kit rows with no notes: one line per kit, only for kits some clip plays", 
 	);
 });
 
-test("every rule says when it fires, for help.html", () => {
+test("every rule has its help lines (help.html)", () => {
 	assert.equal(new Set(RULES.map((r) => r.id)).size, RULES.length);
 	for (const r of RULES) {
 		assert.ok(["error", "fix", "advice"].includes(r.kind), r.id);
 		assert.ok(r.title && r.cite, r.id);
 		assert.ok(typeof r.when === "string" && r.when.length > 20 && r.when.endsWith("."), `${r.id}: when`);
+		assert.ok(typeof r.gist === "string" && r.gist.split(" ").length <= 12 && r.gist.endsWith("."), `${r.id}: gist`);
+		assert.equal(r.kind === "fix", typeof r.ticked === "boolean", `${r.id}: ticked`);
 	}
 });

@@ -11,130 +11,62 @@
 	<body class="help">
 		<header>
 			<p><a href="./">← Back to the song optimizer</a></p>
-			<h1>How the song optimizer works</h1>
-			<p class="lead">What it checks in a song, what the numbers on the report mean, and the test URL for trying the USB mode without a Deluge.</p>
-			<nav aria-label="On this page">
-				<ul class="toc">
-					<li><a href="#checks-title">What it checks</a></li>
-					<li><a href="#numbers-title">Other numbers on the report</a></li>
-					<li><a href="#not-checked-title">What it doesn't check</a></li>
-					<li><a href="#test-urls-title">Test URLs</a></li>
-				</ul>
-			</nav>
+			<h1>What the song optimizer checks</h1>
+			<ul class="summary">
+				<li><b>Problems</b> are samples that won't play.</li>
+				<li><b>Sample fixes</b> are changes the page makes to the samples. Tick the ones you want. You get a new song and new sample files, and nothing you have is overwritten.</li>
+				<li><b>Settings</b> are changes only you can make, on the Deluge.</li>
+			</ul>
+			<p class="muted">Everything happens in your browser. No song at hand? Press "Try an example song" on the main page.</p>
 		</header>
 
 		<main>
 			<section class="step" aria-labelledby="checks-title">
-				<h2 id="checks-title">What it checks</h2>
-				<p>
-					The page reads the song file and the samples it uses. It doesn't play the song, so everything here comes from the
-					song's settings and notes and from the sample files themselves. Each check below shows up on the report only when
-					the song has what it looks for.
-				</p>
+				<h2 id="checks-title">The checks</h2>
+				<p class="muted">Each shows on the report only when it applies. Open one for details.</p>
 				<div id="checks">
 					<noscript><p class="callout">The list of checks needs JavaScript.</p></noscript>
 				</div>
 			</section>
 
 			<section class="step" aria-labelledby="numbers-title">
-				<h2 id="numbers-title">Other numbers on the report</h2>
+				<h2 id="numbers-title">Numbers on the report</h2>
 				<dl class="help-list">
 					<dt>Voices beside each sound</dt>
 					<dd>
-						On the settings cards, each sound shows how many voices it plays, estimated from its notes: how long each note
-						lasts with its envelope, and how many overlap. A track plays one clip at a time, so a section counts each
-						track's busiest clip. On three real songs the estimate came within one or two voices of what the Deluge itself
-						showed. What one voice costs varies a lot from sound to sound, so the page shows counts, not a heaviness rating.
-						If the samples aren't in what you opened, it can't tell how long one-shot samples play, and the counts come out
-						a little low.
-					</dd>
-					<dt>"Measure it on the Deluge"</dt>
-					<dd>
-						How to check the song on the Deluge itself (firmware 1.3 or later): HIGH CPU INDICATOR blinks PLAY when notes
-						are cut short, and VOICE USAGE shows the most voices that played at once. The page adds its own estimate for
-						the song's busiest section, so you know what number to expect.
+						How many notes it plays at once, estimated from its notes and envelopes. It's a count, not a CPU score: what a
+						voice costs varies a lot from sound to sound. It comes out a little low if the samples aren't included.
 					</dd>
 					<dt>Sample size</dt>
-					<dd>
-						The samples' total size, against the Deluge's memory for samples (about 65 MB). If the samples are bigger, the
-						report warns that long samples playing at once may cut out.
-					</dd>
-					<dt>Size after the fixes</dt>
-					<dd>An estimate of how much smaller the ticked fixes make the samples, shown when it's at least 5%.</dd>
-					<dt>All samples and numbers</dt>
-					<dd>Every sample with its format, rate, bit depth, channels, size, the sounds that use it and what the fixes do to it.</dd>
+					<dd>All the samples together, against the Deluge's memory for samples (about 65 MB). Past it, long samples may cut out.</dd>
 					<dt>Check the other songs</dt>
-					<dd>
-						Over USB only. Reads every other song on the card and tells you which of the samples this song's fixes would
-						convert are used by other songs too. Those songs keep the original files.
-					</dd>
+					<dd>Over USB: which of the samples being converted other songs use too. Those songs keep the originals.</dd>
 				</dl>
 			</section>
 
 			<section class="step" aria-labelledby="not-checked-title">
-				<h2 id="not-checked-title">What it doesn't check</h2>
-				<ul>
-					<li>Filters. A filter that's in use makes a voice noticeably heavier, but there's no check for it yet.</li>
-					<li>Automation of sound settings in a clip: the settings checks read only what's stored in the sound.</li>
-					<li>Presets in <code>SYNTHS</code> and <code>KITS</code>: "Check the other songs" reads song files only.</li>
-					<li>How fast the song reads from the SD card while it plays.</li>
+				<h2 id="not-checked-title">Not checked yet</h2>
+				<ul class="compact">
+					<li>Filters in use, which make a voice heavier.</li>
+					<li>Sound settings automated in a clip.</li>
+					<li>Presets in <code>SYNTHS</code> and <code>KITS</code>.</li>
+					<li>How fast the song reads from the SD card.</li>
 				</ul>
 			</section>
 
-			<section class="step" aria-labelledby="test-urls-title">
-				<h2 id="test-urls-title">Test URLs</h2>
+			<details class="notes dev">
+				<summary>For developers: the test URL</summary>
 				<p>
-					There is one: <code>?fake-deluge=&lt;zip&gt;</code>. It puts a pretend Deluge behind "Connect to the Deluge",
-					so the USB mode can be tried and reviewed without hardware. Its SD card holds the files in the zip.
+					<code>?fake-deluge=&lt;zip&gt;</code> puts a pretend Deluge, whose card holds the zip's files, behind "Connect to
+					the Deluge". It works only on a local copy (the site doesn't publish it):
 				</p>
-				<p class="callout">
-					It works only on a copy of the page served from your own computer. The site doesn't publish the code behind it,
-					so on this site the flag does nothing.
-				</p>
-				<h3>Try it</h3>
-				<ol class="next-steps">
-					<li>
-						In a checkout of the firmware repo, go to the page's folder and make the test package:
-						<pre>cd contrib/song_optimizer
-node tools/make_test_package.js test_package.zip</pre>
-						Add <code>--small</code> for a shorter long sample, so it reads faster.
-					</li>
-					<li>Serve the folder: <pre>python3 -m http.server</pre></li>
-					<li>Open <code>http://localhost:8000/?fake-deluge=test_package.zip</code>.</li>
-					<li>Press "Connect to the Deluge". The page finds a Deluge and lists the songs on its card.</li>
-				</ol>
-				<h3>How it works</h3>
-				<ul>
-					<li>
-						The page fetches the zip from the URL you give, relative to the page, and swaps the browser's MIDI for the
-						pretend Deluge before anything else runs. Any zip laid out like an SD card works: put it in the folder and name
-						it in the URL.
-					</li>
-					<li>
-						The pretend Deluge answers the same file messages as the firmware's USB file handler, with the same limits:
-						4 files open at once, and 1 KB a message. It answers at about the speed of the real one, 130 KB/s, so the
-						progress and time left look real.
-					</li>
-					<li>
-						"Write to the Deluge…" writes into the pretend card in the browser's memory. To look at it, type
-						<code>fakeDeluge.snapshot()</code> in the browser console. Reloading the page starts again from the zip.
-					</li>
-					<li>It never sends MIDI clock, so the page never warns that the Deluge looks like it's playing.</li>
-				</ul>
-				<h3>The test package</h3>
-				<p>
-					<code>tools/make_test_package.js</code> builds a zip with two songs and their samples:
-				</p>
-				<ul>
-					<li><code>KITSONG</code>: a song saved by the Deluge, with generated samples.</li>
-					<li>
-						<code>DEMO</code>: written by hand to set off most of the checks: an AIFF, a floating-point WAV, a 96 kHz sample, a
-						wavetable, a missing file, a sample found only in the song's own folder, a <code>&amp;</code> in a file name,
-						unison, the Drive filter, Grain, and a stretched audio clip.
-					</li>
-				</ul>
-				<p>The same zip works without the flag too: drop it on the page or pick it with "Choose a zip…".</p>
-			</section>
+				<pre>cd contrib/song_optimizer
+node tools/make_test_package.js test_package.zip --small
+python3 -m http.server
+# open http://localhost:8000/?fake-deluge=test_package.zip</pre>
+				<p>The README says more.</p>
+				<p class="cite-toggle" id="cite-toggle-slot"></p>
+			</details>
 		</main>
 
 		<script type="module" src="help.js"></script>
