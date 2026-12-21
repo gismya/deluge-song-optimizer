@@ -17,12 +17,24 @@ test("index.html has every element page/dom.ts's PageElements says it has, and n
 	const missing = entries.filter((e) => !e.nullable && !html.has(e.id)).map((e) => e.id);
 	assert.deepEqual(missing, [], "taken to be in index.html, but not there");
 	const made = entries.filter((e) => e.nullable).map((e) => e.id);
-	assert.deepEqual(made.filter((id) => html.has(id)), [], "in index.html, but typed as the report's (| null)");
+	assert.deepEqual(
+		made.filter((id) => html.has(id)),
+		[],
+		"in index.html, but typed as the report's (| null)",
+	);
 	assert.deepEqual(made.sort(), ["advice", "advice-intro", "fixes", "others-result", "sample-table", "verdict"]);
 });
 
 test("the page's and lib/'s modules import each other without a cycle, and lib/ imports none of the page's", () => {
-	const files = ["app.ts", "help.ts", ...["page", "lib"].flatMap((dir) => readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.endsWith(".ts")).map((f) => `${dir}/${f}`))];
+	const files = [
+		"app.ts",
+		"help.ts",
+		...["page", "lib"].flatMap((dir) =>
+			readdirSync(new URL(`../${dir}`, import.meta.url))
+				.filter((f) => f.endsWith(".ts"))
+				.map((f) => `${dir}/${f}`),
+		),
+	];
 	// what each file imports, static or dynamic (a literal path), as a path from the repo root
 	const imports = new Map(
 		files.map((f) => {
@@ -34,7 +46,13 @@ test("the page's and lib/'s modules import each other without a cycle, and lib/ 
 	assert.ok((imports.get("page/main.ts") ?? []).length > 5, "read page/main.ts's imports");
 	assert.ok((imports.get("app.ts") ?? []).includes("page/main.ts"), "app.ts loads page/main.ts");
 	assert.ok((imports.get("lib/session.ts") ?? []).length > 3, "read lib/session.ts's imports");
-	for (const [f, deps] of imports) if (f.startsWith("lib/")) assert.deepEqual(deps.filter((d) => !d.startsWith("lib/")), [], `${f} imports outside lib/`);
+	for (const [f, deps] of imports)
+		if (f.startsWith("lib/"))
+			assert.deepEqual(
+				deps.filter((d) => !d.startsWith("lib/")),
+				[],
+				`${f} imports outside lib/`,
+			);
 	// depth-first over every file, lib/'s too (type imports included): a file met again while it's still on the path is
 	// a cycle
 	const done = new Set<string>();

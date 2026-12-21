@@ -10,8 +10,7 @@ import type { Analysis, AnalysisFile, AudioInfo, OtherUsers, Package, PackageEnt
 
 /** analyze()'s progress: a file's header or its whole audio being read, then the end (file null). */
 export type AnalyzeProgress =
-	| { phase: "header" | "audio"; done: number; total: number; file: string; bytesTotal: number }
-	| { phase?: undefined; done: number; total: number; file: null; bytesTotal?: undefined };
+	{ phase: "header" | "audio"; done: number; total: number; file: string; bytesTotal: number } | { phase?: undefined; done: number; total: number; file: null; bytesTotal?: undefined };
 
 export const latin1Decode = (bytes: Uint8Array): string => {
 	let s = "";
@@ -98,8 +97,7 @@ export async function analyze(
 	if (!songEntry) throw new Error(`${songPath} isn't in the package.`);
 	const songText = latin1Decode(await songEntry.read());
 	const scan = scanSong(songText);
-	if (!scan.refs.length && !scan.sounds.length && !/<song[\s>]/.test(songText))
-		throw new Error(`${songPath} doesn't look like a Deluge song.`);
+	if (!scan.refs.length && !scan.sounds.length && !/<song[\s>]/.test(songText)) throw new Error(`${songPath} doesn't look like a Deluge song.`);
 
 	const refs = scan.refs.map((r): ResolvedRef => ({ ...r, ...(r.active && r.path ? resolvePath(pkg, songPath, r.path) : { resolved: null, viaFallback: false }) }));
 	// Each file with the references that resolve to it, in the order the song names them; the header pass below

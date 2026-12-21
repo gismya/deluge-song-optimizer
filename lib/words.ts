@@ -1,8 +1,7 @@
 // How the page words numbers, lists and paths: shared by the page (page/) and the texts it shows (verdict.ts).
 
 /** A size in plain decimal units, as a musician's file browser shows it: "820 KB", "4.27 MB", "12.5 MB", "1.2 GB". */
-export const size = (n: number): string =>
-	n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 2 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+export const size = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 2 : 1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
 /** "1 sample", "3 samples"; ws for an irregular plural ("2 fixes"). */
 export const plural = (n: number, w: string, ws = `${w}s`): string => `${n} ${n === 1 ? w : ws}`;

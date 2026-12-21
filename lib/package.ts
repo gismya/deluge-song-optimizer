@@ -30,9 +30,7 @@ function cardRootPrefix(paths: string[]): string {
 export function packageFromFiles(files: readonly FileSource[]): FilesPackage {
 	const all = files.map((f) => ({ ...f, name: clean(f.name) })).filter((f) => !junk(f.name));
 	const prefix = cardRootPrefix(all.map((f) => f.name));
-	const entries = all
-		.filter((f) => f.name.startsWith(prefix))
-		.map((f) => ({ name: f.name.slice(prefix.length), size: f.size, read: f.read }));
+	const entries = all.filter((f) => f.name.startsWith(prefix)).map((f) => ({ name: f.name.slice(prefix.length), size: f.size, read: f.read }));
 	const byLower = new Map(entries.map((e) => [e.name.toLowerCase(), e]));
 	const paths = entries.map((e) => e.name);
 	const songs = paths.filter((p) => /^SONGS\/.+\.xml$/i.test(p)).sort();

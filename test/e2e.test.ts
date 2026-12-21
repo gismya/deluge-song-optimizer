@@ -47,15 +47,7 @@ test("kit_song package -> optimized package", async () => {
 		return must(hits[0]);
 	};
 	const [KICK, ST16, ST24R] = [opt("KICK"), opt("ST16"), opt("ST24R")];
-	assert.deepEqual(names, [
-		"OPTIMIZED.txt",
-		KICK,
-		"SAMPLES/MONOTEST/LONG.WAV",
-		"SAMPLES/MONOTEST/SHARED.WAV",
-		ST16,
-		ST24R,
-		"SONGS/KITSONG OPT.XML",
-	].sort());
+	assert.deepEqual(names, ["OPTIMIZED.txt", KICK, "SAMPLES/MONOTEST/LONG.WAV", "SAMPLES/MONOTEST/SHARED.WAV", ST16, ST24R, "SONGS/KITSONG OPT.XML"].sort());
 
 	// The song references only files that are in the output zip.
 	const songText = latin1(await must(back.get("SONGS/KITSONG OPT.XML")).read());
@@ -82,10 +74,7 @@ test("kit_song package -> optimized package", async () => {
 
 	// Everything else in the song is byte-identical: only the paths and the ST24R end position changed.
 	const orig = latin1(await must(pkg.get("SONGS/KITSONG.XML")).read());
-	const strip = (t: string) =>
-		t
-			.replace(/(fileName|filePath)="[^"]*"/g, "$1=…")
-			.replace(/(<audioClip[^>]*?filePath=…\s*startSamplePos="\d+"\s*endSamplePos=")\d+"/g, "$1…");
+	const strip = (t: string) => t.replace(/(fileName|filePath)="[^"]*"/g, "$1=…").replace(/(<audioClip[^>]*?filePath=…\s*startSamplePos="\d+"\s*endSamplePos=")\d+"/g, "$1…");
 	assert.equal(strip(songText), strip(orig));
 
 	// Every output WAV obeys the firmware's load rules.

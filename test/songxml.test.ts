@@ -133,10 +133,7 @@ test("official element form, sampleRanges, wavetables, old sound-level fileName,
 	]);
 	const low = must(s.refs[0]);
 	assert.equal(at(elementSong, low.span), "SAMPLES/Pads/R&B low.wav");
-	assert.deepEqual(
-		Object.fromEntries(Object.entries(low.positions).map(([k, v]) => [k, v.value])),
-		{ startSamplePos: 100, endSamplePos: 48000, startLoopPos: 1000, endLoopPos: 40000 },
-	);
+	assert.deepEqual(Object.fromEntries(Object.entries(low.positions).map(([k, v]) => [k, v.value])), { startSamplePos: 100, endSamplePos: 48000, startLoopPos: 1000, endLoopPos: 40000 });
 	assert.equal(at(elementSong, low.positions.endLoopPos!), "40000");
 	assert.equal(s.refs[1]?.positions.endSamplePos?.value, 9999999);
 	assert.equal(s.firmwareVersion, "3.1.5");
@@ -164,10 +161,7 @@ test("spliceText replaces only the given spans; untouched bytes stay identical",
 	assert.equal(delta, 4 + 0); // "_OPT" in, "25013" -> "22981" same length
 	assert.equal(out.slice(end.end + delta), kitSong.slice(end.end));
 	// the rest of the file between the two edits is untouched too
-	assert.equal(
-		out.slice(aud3.span.end + 4, end.start + 4),
-		kitSong.slice(aud3.span.end, end.start),
-	);
+	assert.equal(out.slice(aud3.span.end + 4, end.start + 4), kitSong.slice(aud3.span.end, end.start));
 	const again = scanSong(out).refs.find((r) => r.path.includes("ST24R"));
 	assert.equal(again?.path, "SAMPLES/MONOTEST/ST24R_OPT.WAV");
 	assert.equal(again?.positions.endSamplePos?.value, 22981);
@@ -358,10 +352,10 @@ test("filters: on as the firmware decides, and what keeps each on", () => {
 	assert.deepEqual(f(open, '<patchCable source="velocity" destination="lpfFrequency" amount="0x20000000"/>'), { lpf: "cable", hpf: null });
 	assert.deepEqual(f(open, '<patchCable source="velocity" destination="hpfFrequency" amount="0x00000000"/>'), { lpf: null, hpf: null });
 	assert.deepEqual(f(open, '<patchCable source="y" destination="lpfFrequency" amount="0x19999990"/>'), { lpf: "expression", hpf: null });
-	assert.deepEqual(
-		f(open, '<patchCable source="y" destination="lpfFrequency" amount="0x19999990"/><patchCable source="envelope2" destination="lpfFrequency" amount="0x20000000"/>'),
-		{ lpf: "cable", hpf: null },
-	);
+	assert.deepEqual(f(open, '<patchCable source="y" destination="lpfFrequency" amount="0x19999990"/><patchCable source="envelope2" destination="lpfFrequency" amount="0x20000000"/>'), {
+		lpf: "cable",
+		hpf: null,
+	});
 	assert.deepEqual(f('lpfFrequency="0x7FFFFFFF00000000000000007FFFFFFF00000060" hpfFrequency="0x80000000"'), { lpf: "set", hpf: null });
 	assert.deepEqual(f('lpfFrequency="0x40000000"', "", 'lpfMode="Off"'), { lpf: null, hpf: null });
 	assert.deepEqual(f(open, "", 'lpfMode="24dBDrive"'), { lpf: "drive", hpf: null });
@@ -387,8 +381,7 @@ test("analog delay: on when ANALOG and feedback above 0, for played sounds (not 
 });
 
 test("arpeggiator chords and ratchets: amount and probability both up; no chords on kit rows", () => {
-	const arpSong = (params: string) =>
-		scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="up"/><soundParams ${params}/>`)).sounds[0]?.arpNotes;
+	const arpSong = (params: string) => scanSong(synthSong(`<sound presetName="S"><osc1 type="saw"/></sound>`, `<arpeggiator mode="up"/><soundParams ${params}/>`)).sounds[0]?.arpNotes;
 	assert.deepEqual(arpSong('chordPolyphony="0x40000000" chordProbability="0x00000000"'), { ratchets: false, chords: true });
 	assert.deepEqual(arpSong('chordPolyphony="0x40000000" chordProbability="0x80000000"'), { ratchets: false, chords: false });
 	assert.deepEqual(arpSong('ratchetAmount="0x00000000" ratchetProbability="0x10000000"'), { ratchets: true, chords: false });

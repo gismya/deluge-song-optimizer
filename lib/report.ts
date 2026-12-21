@@ -11,12 +11,7 @@ import type { AdviceFinding, AdviceGroup, AdviceItem, Finding, FixFinding, Rule,
  * - One group per advice rule, in the rules table's order (heaviest first); a group whose every item is solved goes
  *   last, and a group left with no items goes.
  */
-export function adviceGroups(
-	findings: readonly Finding[],
-	records: readonly Pick<SoundRecord, "plays">[],
-	selected: ReadonlySet<string>,
-	rules: readonly Rule[] = RULES,
-): AdviceGroup[] {
+export function adviceGroups(findings: readonly Finding[], records: readonly Pick<SoundRecord, "plays">[], selected: ReadonlySet<string>, rules: readonly Rule[] = RULES): AdviceGroup[] {
 	const rank = new Map(rules.map((r, i) => [r.id, i]));
 	const mono = new Set(rules.filter((r) => r.mono).map((r) => r.id));
 	const fixes = findings.filter((f): f is FixFinding => f.kind === "fix");
@@ -40,16 +35,18 @@ export function adviceGroups(
 	}
 	const out = [...groups.values()]
 		.filter((g) => g.items.length)
-		.map(({ first: f, items, silent }): AdviceGroup => ({
-			rule: f.rule,
-			title: f.title,
-			gist: f.gist,
-			why: f.why,
-			learnMore: f.learnMore,
-			items,
-			silent,
-			solved: items.every((i) => i.solvedByFix !== null),
-		}));
+		.map(
+			({ first: f, items, silent }): AdviceGroup => ({
+				rule: f.rule,
+				title: f.title,
+				gist: f.gist,
+				why: f.why,
+				learnMore: f.learnMore,
+				items,
+				silent,
+				solved: items.every((i) => i.solvedByFix !== null),
+			}),
+		);
 	const at = (g: AdviceGroup) => (g.solved ? rules.length : 0) + (rank.get(g.rule) ?? rules.length);
 	return out.sort((x, y) => at(x) - at(y));
 }

@@ -270,19 +270,7 @@ export interface AudioInfo {
 	bigEndian: boolean;
 }
 
-export type LoadProblemCode =
-	| "empty"
-	| "tooBig"
-	| "aifc"
-	| "notAudio"
-	| "noFmt"
-	| "extensible"
-	| "format"
-	| "comm18"
-	| "bits"
-	| "channels"
-	| "rate"
-	| "noData";
+export type LoadProblemCode = "empty" | "tooBig" | "aifc" | "notAudio" | "noFmt" | "extensible" | "format" | "comm18" | "bits" | "channels" | "rate" | "noData";
 
 /** Why the Deluge won't load a file. */
 export interface LoadProblem {

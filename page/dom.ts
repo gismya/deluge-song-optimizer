@@ -82,11 +82,7 @@ export type Child = Node | string | number | null | undefined | false | Child[];
 /** A prop: an attribute, a property (open, checked, a meter's numbers...), or an on* listener. Null and false: left out. */
 type Prop<E> = string | number | boolean | null | undefined | ((ev: Event & { currentTarget: E }) => unknown);
 
-export function h<K extends keyof HTMLElementTagNameMap>(
-	tag: K,
-	props: Record<string, Prop<HTMLElementTagNameMap[K]>> = {},
-	...children: Child[]
-): HTMLElementTagNameMap[K] {
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, Prop<HTMLElementTagNameMap[K]>> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
 	const el = document.createElement(tag);
 	for (const [k, v] of Object.entries(props)) {
 		if (v == null || v === false) continue;

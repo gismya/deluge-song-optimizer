@@ -24,8 +24,7 @@ export const AUDIO_RAM = 0x0fde0000 - 0x0c042f18;
 export const SAME_SIZE = 0.05;
 
 type SizeChange = "smaller" | "same" | "bigger";
-const sizeChange = (before: number, after: number): SizeChange =>
-	Math.abs(after - before) <= before * SAME_SIZE ? "same" : after < before ? "smaller" : "bigger";
+const sizeChange = (before: number, after: number): SizeChange => (Math.abs(after - before) <= before * SAME_SIZE ? "same" : after < before ? "smaller" : "bigger");
 
 /** What step 3 has made for this song; the page keeps it. */
 export interface Made {
@@ -102,9 +101,7 @@ function fixesIntro({ fixes }: PageState): string {
 
 function adviceIntro({ summary }: PageState): string {
 	if (!summary.advice.length) return "Nothing stands out.";
-	return summary.advice.some((g) => !g.solved)
-		? "Change these in the song on the Deluge. Heaviest first: open one to see what to do."
-		: "Nothing left to change: the ticked fixes take care of it.";
+	return summary.advice.some((g) => !g.solved) ? "Change these in the song on the Deluge. Heaviest first: open one to see what to do." : "Nothing left to change: the ticked fixes take care of it.";
 }
 
 function headline(state: PageState): string {
@@ -113,14 +110,9 @@ function headline(state: PageState): string {
 	const lighter = converted.filter((c) => sizeChange(c.before, c.after) === "smaller").length;
 	const easier = converted.length - lighter;
 	const does = (other: string) =>
-		joinAnd([
-			lighter ? `${plural(lighter, other)} lighter` : "",
-			easier ? `${lighter ? easier : plural(easier, other)} easier for the Deluge to play` : "",
-		].filter(Boolean));
+		joinAnd([lighter ? `${plural(lighter, other)} lighter` : "", easier ? `${lighter ? easier : plural(easier, other)} easier for the Deluge to play` : ""].filter(Boolean));
 	if (restored.length)
-		return `${plural(restored.length, "sample")} won't play on the Deluge. The ticked fixes make ${it(restored.length)} play${
-			converted.length ? ` and make ${does("other sample")}` : ""
-		}.`;
+		return `${plural(restored.length, "sample")} won't play on the Deluge. The ticked fixes make ${it(restored.length)} play${converted.length ? ` and make ${does("other sample")}` : ""}.`;
 	if (converted.length) return `The ticked fixes make ${does("sample")}${changesSound.length ? "" : " without changing the sound"}.`;
 	if (state.fixes.some((f) => f.defaultOn)) return "No fixes are ticked.";
 	if (left.missing || left.stuck) return "The samples that are here are in good shape, but some are missing or won't play.";
@@ -131,13 +123,11 @@ function bullets(state: PageState): { tone: Tone; text: string }[] {
 	const { changesSound, soundChanging, before, after, left } = state.summary;
 	const { missing, stuck, unticked } = left;
 	const out: { tone: Tone; text: string }[] = [];
-	if (changesSound.length)
-		out.push({ tone: "warn", text: `You ticked ${soundChanging === 1 ? "a fix that changes" : "fixes that change"} the sound: ${joinAnd(changesSound)}.` });
+	if (changesSound.length) out.push({ tone: "warn", text: `You ticked ${soundChanging === 1 ? "a fix that changes" : "fixes that change"} the sound: ${joinAnd(changesSound)}.` });
 	if (unticked) out.push({ tone: "bad", text: `${plural(unticked, "sample")} won't play unless you tick “Re-save as a standard WAV” for ${it(unticked)}.` });
 	if (stuck) out.push({ tone: "bad", text: `${plural(stuck, "sample")} won't play, and this page can't fix ${it(stuck)}: see Problems.` });
 	if (missing) out.push({ tone: "bad", text: `${plural(missing, "sample")} ${missing === 1 ? "is" : "are"} missing: see Problems.` });
-	if (before > AUDIO_RAM)
-		out.push({ tone: "bad", text: "The samples are bigger than the Deluge's sample memory, so long samples playing at once may cut out." });
+	if (before > AUDIO_RAM) out.push({ tone: "bad", text: "The samples are bigger than the Deluge's sample memory, so long samples playing at once may cut out." });
 	const change = sizeChange(before, after);
 	if (change === "smaller")
 		out.push({
@@ -168,8 +158,7 @@ function action({ summary, onDevice, made }: PageState): string | null {
 // Each later rule wins: a replace option changes what the plain note says, and a write that replaced originals stops
 // step 3 whatever else holds.
 function applyNote({ summary, replace, nextSong, onDevice, made }: PageState): string {
-	if (made.originalsReplaced)
-		return "That write replaced originals on the card, so what this page read is out of date. Check the song again (step 1) before you make another version.";
+	if (made.originalsReplaced) return "That write replaced originals on the card, so what this page read is out of date. Check the song again (step 1) before you make another version.";
 	const n = summary.ticked.length;
 	const next = `“${songTitle(nextSong)}”`;
 	const ticked = `${plural(n, "fix", "fixes")} ticked.`;

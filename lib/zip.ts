@@ -89,7 +89,7 @@ export function writeZip(entries: readonly { name: string; data: Uint8Array }[])
 	const central: Uint8Array[] = [];
 	let offset = 0;
 	const dosTime = 0,
-		dosDate = (2026 - 1980) << 9 | (1 << 5) | 1;
+		dosDate = ((2026 - 1980) << 9) | (1 << 5) | 1;
 	for (const { name, data } of entries) {
 		const nameBytes = enc.encode(name);
 		const crc = crc32(data);

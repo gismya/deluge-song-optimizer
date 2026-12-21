@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rescaleZone, rescaleSmplLoops } from "../lib/rescale.ts";
 
-const OLD = 48000, NEW = 44100;
+const OLD = 48000,
+	NEW = 44100;
 
 test("inside values scale by the length ratio", () => {
 	assert.deepEqual(rescaleZone({ startSamplePos: 4800, endSamplePos: 24000 }, OLD, NEW), {

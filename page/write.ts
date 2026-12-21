@@ -59,9 +59,7 @@ $("write-device").addEventListener("click", async () => {
 		progress($("apply-progress"), null);
 		$("apply-status").textContent = "";
 		if (!(await confirmWrite(plan, pkg.stats))) {
-			$("apply-status").textContent = state.results.writes.length
-				? `Nothing written this time. ${state.results.writes.at(-1)?.song}, written before, is still on the card.`
-				: "Nothing written.";
+			$("apply-status").textContent = state.results.writes.length ? `Nothing written this time. ${state.results.writes.at(-1)?.song}, written before, is still on the card.` : "Nothing written.";
 			focusTo = $("write-device");
 			return;
 		}
@@ -81,7 +79,9 @@ $("write-device").addEventListener("click", async () => {
 		const bytes = plan.files.reduce((n, f) => n + f.data.length, 0);
 		detailApply("");
 		$("apply-status").textContent = `Wrote ${plural(written.length, "file")} (${size(bytes)}) in ${secsTaken.toFixed(1)} s.${
-			leftovers.length ? ` Couldn't delete the replaced ${leftovers.length === 1 ? "original" : "originals"} ${joinAnd(leftovers)}: delete ${leftovers.length === 1 ? "it" : "them"} on the card.` : ""
+			leftovers.length
+				? ` Couldn't delete the replaced ${leftovers.length === 1 ? "original" : "originals"} ${joinAnd(leftovers)}: delete ${leftovers.length === 1 ? "it" : "them"} on the card.`
+				: ""
 		}`;
 		state.usedSongs.add(out.songName.toLowerCase());
 		const replaced = plan.files.filter((f) => f.replace).length;
@@ -101,8 +101,7 @@ $("write-device").addEventListener("click", async () => {
 		if (e instanceof WriteError) {
 			// writeToDevice says what it finished
 			msg += e.written.length ? ` Written before it stopped (whole, under their real names): ${e.written.join(", ")}.` : " Nothing was written.";
-			if (e.tempFile)
-				msg += e.cleanedUp ? ` The unfinished ${base(e.tempFile)} was deleted.` : ` Couldn't delete the unfinished ${e.tempFile}: delete it on a computer.`;
+			if (e.tempFile) msg += e.cleanedUp ? ` The unfinished ${base(e.tempFile)} was deleted.` : ` Couldn't delete the unfinished ${e.tempFile}: delete it on a computer.`;
 		}
 		$("apply-status").textContent = msg;
 		focusTo = $("write-device");

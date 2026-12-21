@@ -151,8 +151,7 @@ export function field(node: XmlNode | null | undefined, name: string): Field | n
 	const c = child(node, name);
 	if (!c) return null;
 	if (c.text) return { ...c.text, form: "element" };
-	if (c.contentStart >= 0 && c.contentEnd >= c.contentStart)
-		return { value: "", start: c.contentStart, end: c.contentStart, form: "element" };
+	if (c.contentStart >= 0 && c.contentEnd >= c.contentStart) return { value: "", start: c.contentStart, end: c.contentStart, form: "element" };
 	return { value: "", start: -1, end: -1, form: "element" };
 }
 

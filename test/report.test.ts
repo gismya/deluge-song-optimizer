@@ -64,7 +64,10 @@ test("a sound no clip plays is left out of its group and counted; a group left w
 		finding("A-delay", { subject: "AUDIO", sound: null }),
 	];
 	const groups = adviceGroups(findings, plays(true, false), new Set());
-	assert.deepEqual(rules(groups), RULES.filter((r) => ["A-unison", "A-delay", "A-many-sounds"].includes(r.id)).map((r) => r.id));
+	assert.deepEqual(
+		rules(groups),
+		RULES.filter((r) => ["A-unison", "A-delay", "A-many-sounds"].includes(r.id)).map((r) => r.id),
+	);
 	const unison = groups.find((g) => g.rule === "A-unison");
 	assert.ok(unison);
 	assert.deepEqual(subjects(unison), ["BASS"]);
@@ -74,22 +77,25 @@ test("a sound no clip plays is left out of its group and counted; a group left w
 
 test("an audio clip the ticked 44.1 kHz fix takes care of is solved, and a group solved whole goes last", () => {
 	const rate = finding("F-rate", { file: "SAMPLES/clip.wav" });
-	const findings = [
-		rate,
-		finding("A-clip-stretch", { subject: "audio clip RATE", file: "SAMPLES/clip.wav", solvedBy: "F-rate" }),
-		finding("A-reverb", { subject: "PAD" }),
-	];
+	const findings = [rate, finding("A-clip-stretch", { subject: "audio clip RATE", file: "SAMPLES/clip.wav", solvedBy: "F-rate" }), finding("A-reverb", { subject: "PAD" })];
 	const ticked = adviceGroups(findings, [], new Set([rate.id]));
 	assert.deepEqual(rules(ticked), ["A-reverb", "A-clip-stretch"]);
 	const clip = ticked.find((g) => g.rule === "A-clip-stretch");
 	assert.ok(clip);
 	assert.equal(clip.solved, true);
-	assert.deepEqual(clip.items.map((i) => i.solvedByFix), ["Convert to 44.1 kHz"], "the ticked fix that takes care of it, by its title");
+	assert.deepEqual(
+		clip.items.map((i) => i.solvedByFix),
+		["Convert to 44.1 kHz"],
+		"the ticked fix that takes care of it, by its title",
+	);
 
 	const unticked = adviceGroups(findings, [], new Set());
 	assert.deepEqual(rules(unticked), ["A-clip-stretch", "A-reverb"]);
 	assert.equal(unticked[0]?.solved, false);
-	assert.deepEqual(unticked[0]?.items.map((i) => i.solvedByFix), [null]);
+	assert.deepEqual(
+		unticked[0]?.items.map((i) => i.solvedByFix),
+		[null],
+	);
 });
 
 test("a group is solved only when every case in it is", () => {
@@ -101,10 +107,13 @@ test("a group is solved only when every case in it is", () => {
 	];
 	const [clip] = first(adviceGroups(findings, [], new Set([rate.id])), 1);
 	assert.equal(clip.solved, false);
-	assert.deepEqual(clip.items.map((i) => [i.finding.subject, i.solvedByFix]), [
-		["audio clip RATE", "Convert to 44.1 kHz"],
-		["audio clip SLOW", null],
-	]);
+	assert.deepEqual(
+		clip.items.map((i) => [i.finding.subject, i.solvedByFix]),
+		[
+			["audio clip RATE", "Convert to 44.1 kHz"],
+			["audio clip SLOW", null],
+		],
+	);
 });
 
 test("a sound with a stereo sample does twice the work until each of its files has a ticked mono fix", () => {
@@ -131,7 +140,10 @@ test("a fix ticked for another file solves nothing", () => {
 	const findings = [rate, finding("A-clip-stretch", { subject: "audio clip RATE", file: "SAMPLES/clip.wav", solvedBy: "F-rate" })];
 	const [clip] = adviceGroups(findings, [], new Set([rate.id]));
 	assert.equal(clip?.solved, false);
-	assert.deepEqual(clip?.items.map((i) => i.solvedByFix), [null]);
+	assert.deepEqual(
+		clip?.items.map((i) => i.solvedByFix),
+		[null],
+	);
 });
 
 test("a group solved whole still counts the sounds it left out", () => {
@@ -144,7 +156,10 @@ test("a group solved whole still counts the sounds it left out", () => {
 	const [clip] = adviceGroups(findings, plays(false), new Set([rate.id]));
 	assert.equal(clip?.solved, true);
 	assert.equal(clip?.silent, 1);
-	assert.deepEqual(clip?.items.map((i) => i.finding.subject), ["audio clip RATE"]);
+	assert.deepEqual(
+		clip?.items.map((i) => i.finding.subject),
+		["audio clip RATE"],
+	);
 });
 
 test("only a fix the rules table marks mono takes a stereo file's extra work away", () => {

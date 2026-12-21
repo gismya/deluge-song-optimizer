@@ -40,11 +40,7 @@ export function renderReport(): void {
 	else sections.push(h("p", { class: "muted" }, text.fixesIntro));
 	if (pkg.device) sections.push(otherSongsOffer(pkg));
 	sections.push(h("h3", {}, "Settings to look at on the Deluge"));
-	sections.push(
-		advice.length
-			? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })]
-			: h("p", { class: "muted" }, text.adviceIntro),
-	);
+	sections.push(advice.length ? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })] : h("p", { class: "muted" }, text.adviceIntro));
 	sections.push(samplesDetails());
 	$("report").replaceChildren(...sections.flat().filter((n) => n !== null));
 	$("measure").replaceChildren(measureOnDeluge());
@@ -67,7 +63,13 @@ export function renderVerdict(): void {
 			"div",
 			{ class: "verdict" },
 			h("p", { class: "headline" }, headline),
-			bullets.length ? h("ul", {}, bullets.map((b) => h("li", { class: b.tone === "plain" ? null : b.tone }, b.text))) : null,
+			bullets.length
+				? h(
+						"ul",
+						{},
+						bullets.map((b) => h("li", { class: b.tone === "plain" ? null : b.tone }, b.text)),
+					)
+				: null,
 			action ? h("div", { class: "row" }, h("button", { type: "button", class: "primary", onclick: go, disabled: state.busy }, action)) : null,
 		),
 	);
@@ -90,9 +92,7 @@ function fixGroups(fixes: readonly FixFinding[]): HTMLFieldSetElement[] {
 	// a fix's file is one of the analysis's
 	const files = [...byFile.keys()].flatMap((p) => session.analysis.files.get(p) ?? []);
 	const gain = (f: AnalysisFile) => f.size - session.sizeOf(f.path);
-	files.sort(
-		(x, y) => Number(fixesOf(y.path).some((f) => f.restores)) - Number(fixesOf(x.path).some((f) => f.restores)) || gain(y) - gain(x),
-	);
+	files.sort((x, y) => Number(fixesOf(y.path).some((f) => f.restores)) - Number(fixesOf(x.path).some((f) => f.restores)) || gain(y) - gain(x));
 	return files.map((file) => {
 		const items = fixesOf(file.path).sort((x, y) => fixOrder(x) - fixOrder(y));
 		const meta = h("div", { class: "group-meta" });
@@ -102,12 +102,18 @@ function fixGroups(fixes: readonly FixFinding[]): HTMLFieldSetElement[] {
 			const ticked = new Set(items.filter((f) => session.isTicked(f.id)).flatMap((f) => f.saves));
 			const saves = SAVINGS.filter((k) => ticked.has(k));
 			const users = [...file.users];
-			const sizeText = fileSizeText(file.size, est, items.some((f) => session.isTicked(f.id)));
+			const sizeText = fileSizeText(
+				file.size,
+				est,
+				items.some((f) => session.isTicked(f.id)),
+			);
 			meta.replaceChildren(
 				h("span", {}, users.length ? `Used by ${users.length <= 3 ? joinAnd(users) : `${users.slice(0, 2).join(", ")} and ${users.length - 2} more`}` : ""),
 				h("span", { class: "size-change" }, sizeText),
 				// said only when it isn't the usual "CPU, memory and SD card reads"
-				...(saves.length && saves.length < 3 ? [h("span", { class: "saves-line" }, `Saves ${joinAnd(saves.map((x) => SAVES[x]))}, not ${joinAnd(SAVINGS.filter((k) => !saves.includes(k)).map((x) => SAVES[x]))}`)] : []),
+				...(saves.length && saves.length < 3
+					? [h("span", { class: "saves-line" }, `Saves ${joinAnd(saves.map((x) => SAVES[x]))}, not ${joinAnd(SAVINGS.filter((k) => !saves.includes(k)).map((x) => SAVES[x]))}`)]
+					: []),
 			);
 			options.replaceChildren(...items.map((f) => fixOption(f, render)));
 			if (focusId) options.querySelector<HTMLInputElement>(`[data-id="${CSS.escape(focusId)}"]`)?.focus();
@@ -184,9 +190,7 @@ function otherSongsOffer(pkg: DevicePackage): HTMLElement | null {
 		return h(
 			"p",
 			{ class: "muted", id: "others-result", tabindex: "-1" },
-			shared.length
-				? "Other songs that use these samples are listed under Settings below. They aren't changed."
-				: "No other song on the card uses these samples.",
+			shared.length ? "Other songs that use these samples are listed under Settings below. They aren't changed." : "No other song on the card uses these samples.",
 		);
 	}
 	const bytes = others.reduce((n, s) => n + (pkg.get(s)?.size ?? 0), 0);
@@ -194,9 +198,7 @@ function otherSongsOffer(pkg: DevicePackage): HTMLElement | null {
 	const note = h(
 		"span",
 		{ class: "muted" },
-		`Other songs are never changed. To see which of them use these samples too, this reads ${plural(others.length, "song")} (${size(bytes)}${
-			r ? `, ${secs(bytes / r)}` : ""
-		}).`,
+		`Other songs are never changed. To see which of them use these samples too, this reads ${plural(others.length, "song")} (${size(bytes)}${r ? `, ${secs(bytes / r)}` : ""}).`,
 	);
 	const btn = h(
 		"button",

@@ -140,9 +140,7 @@ test("voices piling up: says the current Max Voices, and leaves a sound already 
 });
 
 test("samples with moving pitch: one card, the sounds and what moves them", () => {
-	const findings = runRules(
-		analysis([sound("LEAD", { pitchMovers: ["LFO 1", "portamento"] }), sound("KICK", { pitchMovers: [] }), sound("OLD")]),
-	);
+	const findings = runRules(analysis([sound("LEAD", { pitchMovers: ["LFO 1", "portamento"] }), sound("KICK", { pitchMovers: [] }), sound("OLD")]));
 	const moving = advice(findings, "A-pitch-moves");
 	assert.deepEqual(
 		moving.map((f) => [f.subject, f.detail]),
@@ -225,23 +223,29 @@ test("a cite's firmware references are links to the file and lines at the pinned
 test("filters on: open filters first (Y-only first of all), Drive left to its own card; the card leaves a silent sound out", () => {
 	const played: ClipInfo[] = [{ section: 0, length: 96, rows: [{ length: null, muted: false, notes: [[0, 24]] }] }];
 	const a = analysis([
-			sound("SET", { filters: { lpf: "set", hpf: null }, clips: played }),
-			sound("CABLE", { filters: { lpf: "cable", hpf: "set" }, clips: played }),
-			sound("MORPH", { filters: { lpf: null, hpf: "morph" }, clips: played }),
-			sound("DRIVE", { filters: { lpf: "drive", hpf: null }, clips: played }),
-			sound("SILENT", { filters: { lpf: "set", hpf: null }, clips: [] }),
-			sound("Y", { filters: { lpf: "expression", hpf: null }, clips: played }),
+		sound("SET", { filters: { lpf: "set", hpf: null }, clips: played }),
+		sound("CABLE", { filters: { lpf: "cable", hpf: "set" }, clips: played }),
+		sound("MORPH", { filters: { lpf: null, hpf: "morph" }, clips: played }),
+		sound("DRIVE", { filters: { lpf: "drive", hpf: null }, clips: played }),
+		sound("SILENT", { filters: { lpf: "set", hpf: null }, clips: [] }),
+		sound("Y", { filters: { lpf: "expression", hpf: null }, clips: played }),
 	]);
 	const findings = runRules(a);
-	assert.deepEqual(advice(findings, "A-filters").map((f) => [f.subject, f.detail]), [
-		["Y", "LPF (open, kept on only by the Y cable)"],
-		["MORPH", "HPF (open, kept on by MORPH)"],
-		["SET", "LPF"],
-		["CABLE", "LPF (open, kept on by a cable), HPF"],
-		["SILENT", "LPF"],
-	]);
+	assert.deepEqual(
+		advice(findings, "A-filters").map((f) => [f.subject, f.detail]),
+		[
+			["Y", "LPF (open, kept on only by the Y cable)"],
+			["MORPH", "HPF (open, kept on by MORPH)"],
+			["SET", "LPF"],
+			["CABLE", "LPF (open, kept on by a cable), HPF"],
+			["SILENT", "LPF"],
+		],
+	);
 	const card = must(adviceGroups(findings, soundRecords(a), new Set()).find((g) => g.rule === "A-filters"));
-	assert.deepEqual(card.items.map((i) => i.finding.subject), ["Y", "MORPH", "SET", "CABLE"]);
+	assert.deepEqual(
+		card.items.map((i) => i.finding.subject),
+		["Y", "MORPH", "SET", "CABLE"],
+	);
 	assert.equal(card.silent, 1, "SILENT has no notes: left out, and counted");
 });
 
@@ -314,13 +318,15 @@ test("a row whose notes are all muted: not a row with no notes, but the filters 
 		["1 of 3 rows: COWB"],
 	);
 	const card = must(adviceGroups(findings, soundRecords(a), new Set()).find((g) => g.rule === "A-filters"));
-	assert.deepEqual(card.items.map((i) => i.finding.subject), ["KICK"]);
+	assert.deepEqual(
+		card.items.map((i) => i.finding.subject),
+		["KICK"],
+	);
 	assert.equal(card.silent, 2);
 });
 
 test("unison: the stereo files are the sound's own, even when another sound has the same name", () => {
-	const kickRef = (soundIndex: number, path: string) =>
-		ref({ owner: "osc1", path, active: true, resolved: path, context: { kind: "sound", name: "KICK", inKit: false, soundIndex } });
+	const kickRef = (soundIndex: number, path: string) => ref({ owner: "osc1", path, active: true, resolved: path, context: { kind: "sound", name: "KICK", inKit: false, soundIndex } });
 	const wav = (path: string, channels: number) => file(path, { container: "wav", rate: 44100, frames: 100, channels, bits: 16, dataOffset: 44, formatTag: 1 });
 	const a = analysis([sound("KICK", { unison: 2 }), sound("KICK")], {
 		refs: [kickRef(0, "SAMPLES/mono.wav"), kickRef(1, "SAMPLES/wide.wav")],
@@ -356,10 +362,30 @@ test("every heavy check sits above voice priority, which reads their findings", 
 
 test("the rules table lists errors, then fixes, then advice heaviest first (the page's cards and help.html follow it)", () => {
 	const kinds = RULES.map((r) => r.kind);
-	assert.deepEqual(kinds, [...kinds].sort((x, y) => ["error", "fix", "advice"].indexOf(x) - ["error", "fix", "advice"].indexOf(y)));
+	assert.deepEqual(
+		kinds,
+		[...kinds].sort((x, y) => ["error", "fix", "advice"].indexOf(x) - ["error", "fix", "advice"].indexOf(y)),
+	);
 	assert.deepEqual(
 		RULES.filter((r) => r.kind === "advice").map((r) => r.id),
-		["A-timestretch", "A-clip-stretch", "A-unison", "A-poly", "A-arp-notes", "A-pitch-moves", "A-delay", "A-dx7", "A-grain", "A-drive", "A-filters", "A-reverb", "A-many-sounds", "A-unused-rows", "A-priority", "A-shared"],
+		[
+			"A-timestretch",
+			"A-clip-stretch",
+			"A-unison",
+			"A-poly",
+			"A-arp-notes",
+			"A-pitch-moves",
+			"A-delay",
+			"A-dx7",
+			"A-grain",
+			"A-drive",
+			"A-filters",
+			"A-reverb",
+			"A-many-sounds",
+			"A-unused-rows",
+			"A-priority",
+			"A-shared",
+		],
 	);
 });
 
@@ -411,7 +437,10 @@ test("voices piling up: a one-shot sample with the arpeggiator has tails, so its
 		["arpeggiator on, long release, Max Voices 8"],
 	);
 	const short = runRules(oneShotCrash({ arp: true, release: -2147483648, env: { decay: null, sustain: null, release: -2147483648 } }));
-	assert.deepEqual(advice(short, "A-poly").map((f) => f.detail), ["arpeggiator on, Max Voices 8"]);
+	assert.deepEqual(
+		advice(short, "A-poly").map((f) => f.detail),
+		["arpeggiator on, Max Voices 8"],
+	);
 });
 
 test("voices piling up: a short one-shot sample doesn't pile up", () => {
@@ -464,5 +493,8 @@ test("RuleId is exactly the rules table's ids", () => {
 		"A-priority": true,
 		"A-shared": true,
 	};
-	assert.deepEqual(Object.keys(ids), RULES.map((r) => r.id));
+	assert.deepEqual(
+		Object.keys(ids),
+		RULES.map((r) => r.id),
+	);
 });

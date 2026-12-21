@@ -12,11 +12,7 @@ const KINDS: { kind: RuleKind; title: string }[] = [
 
 type Child = Node | string | null;
 
-function h<K extends keyof HTMLElementTagNameMap>(
-	tag: K,
-	props: Record<string, string | null | undefined> = {},
-	...children: (Child | Child[])[]
-): HTMLElementTagNameMap[K] {
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string | null | undefined> = {}, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] {
 	const el = document.createElement(tag);
 	for (const [k, v] of Object.entries(props)) if (v != null) k === "class" ? (el.className = v) : el.setAttribute(k, v);
 	for (const c of children.flat()) if (c != null) el.append(c);
@@ -47,7 +43,12 @@ const check = (r: Rule) =>
 			h("p", {}, h("b", {}, "Shows up when: "), r.when),
 			r.why ? h("p", {}, r.why) : null,
 			r.learnMore ? h("p", { class: "learn-more" }, h("a", { href: r.learnMore.url, target: "_blank", rel: "noopener" }, `Learn more: ${r.learnMore.label}`)) : null,
-			h("div", { class: "cite" }, "Firmware: ", citeParts(r.cite).map((p) => (typeof p === "string" ? p : h("a", { href: p.url, target: "_blank", rel: "noopener" }, p.text)))),
+			h(
+				"div",
+				{ class: "cite" },
+				"Firmware: ",
+				citeParts(r.cite).map((p) => (typeof p === "string" ? p : h("a", { href: p.url, target: "_blank", rel: "noopener" }, p.text))),
+			),
 		),
 	);
 

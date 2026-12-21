@@ -55,12 +55,7 @@ export async function loadPackage(make: () => Promise<Package>, src: Source): Pr
 		state.source = src;
 		showSource();
 		if (!state.pkg.songs.length) {
-			status(
-				state.pkg.device
-					? "There's no song in the card's SONGS folder."
-					: "No song found. What you open needs a SONGS folder with the song's .XML file in it.",
-				true,
-			);
+			status(state.pkg.device ? "There's no song in the card's SONGS folder." : "No song found. What you open needs a SONGS folder with the song's .XML file in it.", true);
 			return;
 		}
 		const sel = $("song-select");
@@ -104,8 +99,7 @@ const pickFolder = $("pick-folder");
 pickFolder.addEventListener("change", () => {
 	const files = [...(pickFolder.files ?? [])];
 	const folder = (files[0]?.webkitRelativePath || "").split("/")[0] || "folder";
-	if (files.length)
-		loadPackage(async () => packageFromFiles(files.map((f) => fileEntry(f, f.webkitRelativePath || f.name))), { kind: "Opened", name: folder });
+	if (files.length) loadPackage(async () => packageFromFiles(files.map((f) => fileEntry(f, f.webkitRelativePath || f.name))), { kind: "Opened", name: folder });
 	pickFolder.value = "";
 });
 

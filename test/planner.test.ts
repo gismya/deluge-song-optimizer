@@ -132,7 +132,10 @@ test("a converted file is named after its content, steps past a different file o
 	const name2 = name.replace(/\.wav$/, "_2.wav");
 	assert.deepEqual(clash.entries.map((e) => e.name).sort(), ["OPTIMIZED.txt", name2, "SONGS/S OPT.XML"]);
 	const song = scanSong(latin1(entry(clash, "SONGS/S OPT.XML").data));
-	assert.deepEqual(song.refs.map((r) => r.path), [name2, name2]);
+	assert.deepEqual(
+		song.refs.map((r) => r.path),
+		[name2, name2],
+	);
 	assert.match(new TextDecoder().decode(entry(clash, "OPTIMIZED.txt").data), new RegExp(must(name2.split("/")[1]).replace(".", "\\.")));
 
 	// The same conversion is already there (an earlier run copied onto the card): reuse its name.

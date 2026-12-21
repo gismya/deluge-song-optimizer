@@ -6,17 +6,29 @@ const sine = (n: number, freq: number, rate: number, amp = 0.5) => Float32Array.
 
 // Fit amplitude and phase of a sine at `freq` (least squares) and return the residual RMS relative to the signal.
 function sineFit(x: Float32Array, freq: number, rate: number, from: number, to: number) {
-	let ss = 0, sc = 0, cc = 0, xs = 0, xc = 0;
+	let ss = 0,
+		sc = 0,
+		cc = 0,
+		xs = 0,
+		xc = 0;
 	for (let i = from; i < to; i++) {
-		const s = Math.sin((2 * Math.PI * freq * i) / rate), c = Math.cos((2 * Math.PI * freq * i) / rate);
-		ss += s * s; cc += c * c; sc += s * c; xs += x[i]! * s; xc += x[i]! * c;
+		const s = Math.sin((2 * Math.PI * freq * i) / rate),
+			c = Math.cos((2 * Math.PI * freq * i) / rate);
+		ss += s * s;
+		cc += c * c;
+		sc += s * c;
+		xs += x[i]! * s;
+		xc += x[i]! * c;
 	}
 	const det = ss * cc - sc * sc;
-	const a = (xs * cc - xc * sc) / det, b = (xc * ss - xs * sc) / det;
-	let err = 0, sig = 0;
+	const a = (xs * cc - xc * sc) / det,
+		b = (xc * ss - xs * sc) / det;
+	let err = 0,
+		sig = 0;
 	for (let i = from; i < to; i++) {
 		const y = a * Math.sin((2 * Math.PI * freq * i) / rate) + b * Math.cos((2 * Math.PI * freq * i) / rate);
-		err += (x[i]! - y) ** 2; sig += y * y;
+		err += (x[i]! - y) ** 2;
+		sig += y * y;
 	}
 	return { amp: Math.hypot(a, b), rel: Math.sqrt(err / sig) };
 }
@@ -29,7 +41,12 @@ test("resampledLength rounds the scaled length", () => {
 });
 
 test("output length matches resampledLength", () => {
-	for (const [n, from] of [[25013, 48000], [1000, 96000], [777, 22050], [5, 88200]] as const) {
+	for (const [n, from] of [
+		[25013, 48000],
+		[1000, 96000],
+		[777, 22050],
+		[5, 88200],
+	] as const) {
 		assert.equal(resample(new Float32Array(n), from, 44100).length, resampledLength(n, from, 44100));
 	}
 });

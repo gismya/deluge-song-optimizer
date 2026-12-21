@@ -5,21 +5,7 @@
 import { ancestor, child, field, parseXml, walk } from "./xml.ts";
 import { paramValue, paramValues, PARAM_MIN } from "./params.ts";
 import type { XmlNode } from "./xml.ts";
-import type {
-	AnalogDelay,
-	AudioClipInfo,
-	ClipInfo,
-	DelayState,
-	Envelope,
-	FilterUse,
-	Note,
-	Positions,
-	PositionName,
-	RefContext,
-	SongRef,
-	SongScan,
-	Sound,
-} from "./types.ts";
+import type { AnalogDelay, AudioClipInfo, ClipInfo, DelayState, Envelope, FilterUse, Note, Positions, PositionName, RefContext, SongRef, SongScan, Sound } from "./types.ts";
 
 const POSITIONS: PositionName[] = ["startSamplePos", "endSamplePos", "startLoopPos", "endLoopPos"];
 const SOUND_TAGS = ["sound", "synth"];
@@ -36,11 +22,7 @@ function readPositions(node: XmlNode | null): Positions {
 }
 
 function soundName(s: XmlNode, index: number): string {
-	return (
-		field(s, "name")?.value ||
-		field(s, "presetName")?.value ||
-		(ancestor(s, ["kit"]) ? `kit row ${index + 1}` : `synth ${index + 1}`)
-	);
+	return field(s, "name")?.value || field(s, "presetName")?.value || (ancestor(s, ["kit"]) ? `kit row ${index + 1}` : `synth ${index + 1}`);
 }
 
 // Pitch sources that change during a note. With one patched to pitch, or with portamento, the firmware skips its cache
@@ -75,7 +57,8 @@ function filterUse(roots: XmlNode[], mode: string | undefined, k: "lpf" | "hpf")
 	if (mode === "Off") return null;
 	if (k === "lpf" && mode === "24dBDrive") return "drive";
 	const used: { set: boolean; morph: boolean; cables: PatchCable[] } = { set: false, morph: false, cables: [] };
-	const values = (n: XmlNode, name: string, attr: string) => paramValues(n.attrs.get(name)?.value ?? (n.name === name ? n.text?.value : null) ?? (n.name === k ? n.attrs.get(attr)?.value : null)) || [];
+	const values = (n: XmlNode, name: string, attr: string) =>
+		paramValues(n.attrs.get(name)?.value ?? (n.name === name ? n.text?.value : null) ?? (n.name === k ? n.attrs.get(attr)?.value : null)) || [];
 	for (const root of roots) {
 		for (const n of walkOwn(root)) {
 			used.set ||= values(n, `${k}Frequency`, "frequency").some((x) => (k === "lpf" ? x < LPF_OPEN : x !== PARAM_MIN));
@@ -92,8 +75,7 @@ function filterUse(roots: XmlNode[], mode: string | undefined, k: "lpf" | "hpf")
 /** Every value a param takes under these roots (attribute or element form, with automation). */
 function paramAll(roots: XmlNode[], name: string): number[] {
 	const out: number[] = [];
-	for (const root of roots)
-		for (const n of walkOwn(root)) out.push(...(paramValues(n.attrs.get(name)?.value ?? (n.name === name ? n.text?.value : null)) || []));
+	for (const root of roots) for (const n of walkOwn(root)) out.push(...(paramValues(n.attrs.get(name)?.value ?? (n.name === name ? n.text?.value : null)) || []));
 	return out;
 }
 const above = (roots: XmlNode[], name: string): boolean => paramAll(roots, name).some((x) => x > PARAM_MIN);
@@ -157,9 +139,7 @@ export function rowNotes(row: XmlNode): Note[] {
 	}
 	const notes = child(row, "notes");
 	if (!notes) return [];
-	return notes.children
-		.filter((c) => c.name === "note")
-		.map((c): Note => [parseInt(field(c, "pos")?.value || "0", 10), Math.max(1, parseInt(field(c, "length")?.value || "1", 10))]);
+	return notes.children.filter((c) => c.name === "note").map((c): Note => [parseInt(field(c, "pos")?.value || "0", 10), Math.max(1, parseInt(field(c, "length")?.value || "1", 10))]);
 }
 
 /**
@@ -315,10 +295,7 @@ function soundInfo(s: XmlNode, index: number, clips: SoundClip[] = []): Sound {
 		pitchMovers: [...movers],
 		clips: clips.map(clipInfo),
 		timeStretch: sampleOscs.some(
-			(o) =>
-				field(o, "timeStretchEnable")?.value === "1" ||
-				(paramValues(field(o, "timeStretchAmount")?.value) || []).some((x) => x !== 0) ||
-				field(o, "loopMode")?.value === "3",
+			(o) => field(o, "timeStretchEnable")?.value === "1" || (paramValues(field(o, "timeStretchAmount")?.value) || []).some((x) => x !== 0) || field(o, "loopMode")?.value === "3",
 		),
 		loopModes: sampleOscs.map((o) => field(o, "loopMode")?.value ?? null),
 	};
@@ -446,14 +423,20 @@ function analogDelays(song: XmlNode, sounds: Sound[], audioClips: AudioClipInfo[
 	for (const c of audioClips) if (c.delay.analog && c.delay.on) out.push({ name: `audio clip ${c.name}` });
 	// The song's params are in <songParams> (model/song/song.cpp:1304); a kit's own in each of its clips' <kitParams>
 	// (model/clip/instrument_clip.cpp:2415), or its <defaultParams>.
-	const song_ = delayState(song, [child(song, "songParams")].filter((r) => r !== null));
+	const song_ = delayState(
+		song,
+		[child(song, "songParams")].filter((r) => r !== null),
+	);
 	if (song_.analog && song_.on) out.push({ name: "the song" });
 	for (const n of walk(song)) {
 		if (n.name !== "kit") continue;
 		const name = field(n, "presetName")?.value || field(n, "name")?.value || "";
 		const roots: (XmlNode | null)[] = [child(n, "defaultParams")];
 		for (const c of walk(song)) if (c.name === "instrumentClip" && (field(c, "instrumentPresetName")?.value || "") === name) roots.push(child(c, "kitParams"));
-		const d = delayState(n, roots.filter((r) => r !== null));
+		const d = delayState(
+			n,
+			roots.filter((r) => r !== null),
+		);
 		if (d.analog && d.on) out.push({ name: name || "a kit" });
 	}
 	return out;

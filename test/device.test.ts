@@ -53,7 +53,10 @@ test("device package: lists SONGS/ with subfolders, reads headers first, then on
 	// the findings match a zip of the same files
 	const zipPkg = packageFromFiles(Object.entries(files).map(([name, data]) => ({ name, size: data.length, read: async () => data })));
 	const za = await analyze(zipPkg, SONG);
-	const ids = (x: Analysis) => runRules(x).map((f) => f.id).sort();
+	const ids = (x: Analysis) =>
+		runRules(x)
+			.map((f) => f.id)
+			.sort();
 	assert.deepEqual(ids(a), ids(za));
 	fs.close();
 });
@@ -89,11 +92,16 @@ test("end to end on the fake card: analyze -> optimize -> write back; the card g
 	assert.equal(plan.files.at(-1)?.path, out.songName, "the song goes last");
 	const progress: number[] = [];
 	const { written } = await writeToDevice(fs, plan, { onProgress: (p) => progress.push(p.done) });
-	assert.equal(progress.at(-1), plan.files.reduce((n, f) => n + f.data.length, 0));
+	assert.equal(
+		progress.at(-1),
+		plan.files.reduce((n, f) => n + f.data.length, 0),
+	);
 	assert.ok(pkg.stats.bytes - readBefore < must(files["SAMPLES/MONOTEST/LONG.WAV"]).length, "LONG.WAV was never read whole");
 
 	const after = dev.snapshot();
-	const added = Object.keys(after).filter((p) => !(p in before)).sort();
+	const added = Object.keys(after)
+		.filter((p) => !(p in before))
+		.sort();
 	assert.deepEqual(added, [...written].sort());
 	assert.ok(added.includes("SONGS/KITSONG OPT2.XML"));
 	const opt = added.filter((p) => p.startsWith("SAMPLES/"));
@@ -122,7 +130,10 @@ test("end to end on the fake card: analyze -> optimize -> write back; the card g
 	assert.equal(s.songName(), "SONGS/KITSONG OPT3.XML", "the next name is past the song just written");
 	const again = await s.build({ includeUnchanged: false });
 	const plan2 = writePlan(pkg, again);
-	assert.deepEqual(plan2.files.map((f) => f.path), ["SONGS/KITSONG OPT3.XML"]);
+	assert.deepEqual(
+		plan2.files.map((f) => f.path),
+		["SONGS/KITSONG OPT3.XML"],
+	);
 	assert.equal(plan2.reused.length, opt.length);
 	fs.close();
 });
@@ -159,7 +170,10 @@ test("write-back never overwrites: a planned name on the card is refused before 
 	const dev = new FakeDeluge({ "SONGS/A.XML": ascii("<song/>"), "SONGS/A OPT.XML": ascii("mine") });
 	const fs = new SysexFs(dev.transport(), { timeoutMs: 50 });
 	const pkg = await packageFromDevice(fs);
-	assert.throws(() => writePlan(pkg, { songName: "SONGS/A OPT.XML", changes: [], notes: "", entries: [{ name: "SONGS/A OPT.XML", data: ascii("new"), kind: "song", existing: false }] }), /already on the card/);
+	assert.throws(
+		() => writePlan(pkg, { songName: "SONGS/A OPT.XML", changes: [], notes: "", entries: [{ name: "SONGS/A OPT.XML", data: ascii("new"), kind: "song", existing: false }] }),
+		/already on the card/,
+	);
 	// and if it appears after planning, the write stops without touching it
 	const plan = { files: [{ path: "SONGS/B OPT.XML", data: ascii("new") }] };
 	dev.put("SONGS/B OPT.XML", ascii("theirs"));

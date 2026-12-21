@@ -102,8 +102,7 @@ export async function writeToDevice(
 		try {
 			await fs.writeFile(temp, f.data, { onProgress: (p) => progress(p.done) });
 			const st = await fs.stat(temp);
-			if (!st || st.size !== f.data.length)
-				throw new Error(`${temp} holds ${st ? st.size : "no"} bytes after writing ${f.data.length}.`);
+			if (!st || st.size !== f.data.length) throw new Error(`${temp} holds ${st ? st.size : "no"} bytes after writing ${f.data.length}.`);
 			if (f.replace && (await fs.stat(f.path))) {
 				// f_rename never replaces: move the original aside, put the new file in, then drop the original
 				const old = await tempName(fs, f.path, "OLD");

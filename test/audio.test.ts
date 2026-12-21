@@ -33,10 +33,7 @@ test("decodes 24-bit and 32-bit integer PCM", () => {
 		const lim = 2 ** (bits - 1);
 		const rng = new Rng(bits);
 		// 32-bit values that a float32 holds exactly (24 significant bits)
-		const frames = Array.from({ length: 300 }, () => [
-			rng.next(-8388608, 8388607) * (bits === 32 ? 256 : 1),
-			rng.next(-8388608, 8388607) * (bits === 32 ? 256 : 1),
-		]);
+		const frames = Array.from({ length: 300 }, () => [rng.next(-8388608, 8388607) * (bits === 32 ? 256 : 1), rng.next(-8388608, 8388607) * (bits === 32 ? 256 : 1)]);
 		frames.push([-lim, lim - (bits === 32 ? 256 : 1)]);
 		const bytes = makeWav({ frames, bits, rate: 48000 });
 		const info = parseAudio(bytes);
@@ -200,7 +197,10 @@ test("encodeWav dithers (TPDF) only when asked, staying within 1 LSB of the roun
 	const dith = encodeWav({ channels: [x], rate: 44100, bits: 16, dither: true, seed: 1 });
 	const a = ints(must(decodeAudio(plain, parseAudio(plain))[0]), 32768);
 	const b = ints(must(decodeAudio(dith, parseAudio(dith))[0]), 32768);
-	assert.ok(a.some((v, i) => v !== b[i]), "dither changes some samples");
+	assert.ok(
+		a.some((v, i) => v !== b[i]),
+		"dither changes some samples",
+	);
 	assert.ok(
 		a.every((v, i) => Math.abs(v - b[i]!) <= 1),
 		"by at most 1 LSB",

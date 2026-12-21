@@ -38,19 +38,7 @@ export function chunk(tag: string, body: Uint8Array): Uint8Array<ArrayBuffer> {
 	return concat([ascii(tag), u32le(body.length), body, ...pad]);
 }
 
-export function fmtBody({
-	tag = 1,
-	channels,
-	rate,
-	bits,
-	subFormat = null,
-}: {
-	tag?: number;
-	channels: number;
-	rate: number;
-	bits: number;
-	subFormat?: number | null;
-}): Uint8Array {
+export function fmtBody({ tag = 1, channels, rate, bits, subFormat = null }: { tag?: number; channels: number; rate: number; bits: number; subFormat?: number | null }): Uint8Array {
 	const bytesPer = bits / 8;
 	const len = subFormat == null ? 16 : 40;
 	const b = new Uint8Array(len);
@@ -71,17 +59,7 @@ export function fmtBody({
 	return b;
 }
 
-export function smplBody({
-	rate = 44100,
-	unity = 60,
-	fraction = 0,
-	loops = [],
-}: {
-	rate?: number;
-	unity?: number;
-	fraction?: number;
-	loops?: [number, number][];
-}): Uint8Array<ArrayBuffer> {
+export function smplBody({ rate = 44100, unity = 60, fraction = 0, loops = [] }: { rate?: number; unity?: number; fraction?: number; loops?: [number, number][] }): Uint8Array<ArrayBuffer> {
 	const b = new Uint8Array(36 + 24 * loops.length);
 	const v = new DataView(b.buffer);
 	v.setUint32(8, Math.round(1e9 / rate), true);
@@ -138,12 +116,7 @@ export function makeWav({
 	float?: boolean;
 }): Uint8Array<ArrayBuffer> {
 	const channels = frames[0]?.length ?? 1;
-	const chunks = [
-		chunk("fmt ", fmtBody({ tag, channels, rate, bits, subFormat })),
-		...before,
-		chunk("data", encodeFrames(frames, bits, { float })),
-		...after,
-	];
+	const chunks = [chunk("fmt ", fmtBody({ tag, channels, rate, bits, subFormat })), ...before, chunk("data", encodeFrames(frames, bits, { float })), ...after];
 	const body = concat([ascii("WAVE"), ...chunks]);
 	return concat([ascii("RIFF"), u32le(body.length), body]);
 }
@@ -158,17 +131,7 @@ function ext80(value: number): Uint8Array {
 	return b;
 }
 
-export function makeAiff({
-	frames,
-	bits = 16,
-	rate = 44100,
-	aifc = false,
-}: {
-	frames: readonly Frame[];
-	bits?: number;
-	rate?: number;
-	aifc?: boolean;
-}): Uint8Array<ArrayBuffer> {
+export function makeAiff({ frames, bits = 16, rate = 44100, aifc = false }: { frames: readonly Frame[]; bits?: number; rate?: number; aifc?: boolean }): Uint8Array<ArrayBuffer> {
 	const channels = frames[0]?.length ?? 1;
 	const comm = new Uint8Array(18);
 	const cv = new DataView(comm.buffer);

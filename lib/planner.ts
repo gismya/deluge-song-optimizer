@@ -21,22 +21,7 @@ import { crc32 } from "./zip.ts";
 import { entryAt } from "./package.ts";
 import type { SpanEdit } from "./xml.ts";
 import type { Zone } from "./rescale.ts";
-import type {
-	Analysis,
-	AnalysisFile,
-	AudioInfo,
-	Change,
-	FileOp,
-	Finding,
-	Optimized,
-	OutputEntry,
-	Package,
-	Position,
-	PositionName,
-	Positions,
-	ReplaceOptions,
-	Smpl,
-} from "./types.ts";
+import type { Analysis, AnalysisFile, AudioInfo, Change, FileOp, Finding, Optimized, OutputEntry, Package, Position, PositionName, Positions, ReplaceOptions, Smpl } from "./types.ts";
 
 /** What convertFile writes. */
 export interface OutputFormat {
@@ -110,11 +95,7 @@ export function optSongName(songPath: string, takenLower: ReadonlySet<string>): 
  * hold. Every package counts, a zip or folder too: a song already there under that name would be replaced when the zip
  * is copied. reserved: lower-case paths to treat as taken too (a name this page zipped or wrote before).
  */
-export function newSongName(
-	pkg: Package,
-	songPath: string,
-	{ reserved = new Set(), replaceSong = false }: { reserved?: ReadonlySet<string>; replaceSong?: boolean } = {},
-): string {
+export function newSongName(pkg: Package, songPath: string, { reserved = new Set(), replaceSong = false }: { reserved?: ReadonlySet<string>; replaceSong?: boolean } = {}): string {
 	if (replaceSong) return songPath;
 	return optSongName(songPath, new Set([...pkg.paths.map((p) => p.toLowerCase()), ...reserved]));
 }

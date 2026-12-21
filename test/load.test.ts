@@ -30,7 +30,16 @@ test("note hex: position and length from every per-note width", () => {
 	assert.deepEqual(rowNotes(must(parseXml("<noteRow><notes><note pos='48' length='6'/></notes></noteRow>").roots[0])), [[48, 6]]);
 });
 
-const synth = (more: SoundVoicing = {}): SoundVoicing => ({ oscTypes: ["saw"], loopModes: [], polyphonic: "poly", mode: "subtractive", maxVoices: null, arp: false, env: { release: -2147483648 }, ...more });
+const synth = (more: SoundVoicing = {}): SoundVoicing => ({
+	oscTypes: ["saw"],
+	loopModes: [],
+	polyphonic: "poly",
+	mode: "subtractive",
+	maxVoices: null,
+	arp: false,
+	env: { release: -2147483648 },
+	...more,
+});
 
 test("POLY overlaps long releases up to MAX VOICES; AUTO cuts the releasing ones", () => {
 	const notes = Array.from({ length: 4 }, (_, i): Note => [i * 1000, 100]);
@@ -43,17 +52,39 @@ test("POLY overlaps long releases up to MAX VOICES; AUTO cuts the releasing ones
 	assert.equal(auto.peak, 1, "each new note cuts the previous one's release");
 	assert.ok(auto.avg > 0.99 && auto.avg <= 1);
 	// A chord: AUTO keeps held notes
-	const chord = simulate([[0, 2000], [0, 2000], [0, 2000]], 4000, voiceModel(synth({ polyphonic: "auto" }), null));
+	const chord = simulate(
+		[
+			[0, 2000],
+			[0, 2000],
+			[0, 2000],
+		],
+		4000,
+		voiceModel(synth({ polyphonic: "auto" }), null),
+	);
 	assert.equal(chord.peak, 3);
 });
 
 test("one-shot samples play to their end whatever the note, and cut each other", () => {
 	const hit = { oscTypes: ["sample"], loopModes: ["1"], polyphonic: "auto", mode: "subtractive", env: {} };
-	const r = simulate([[0, 10], [2000, 10]], 4000, voiceModel(hit, 3000));
+	const r = simulate(
+		[
+			[0, 10],
+			[2000, 10],
+		],
+		4000,
+		voiceModel(hit, 3000),
+	);
 	assert.equal(r.peak, 1);
 	// First hit lasts 2000 (cut by the second), second 2000 (cut by the wrapped first): always one voice
 	assert.ok(Math.abs(r.avg - 1) < 1e-9);
-	const poly = simulate([[0, 10], [2000, 10]], 4000, voiceModel({ ...hit, polyphonic: "poly" }, 3000));
+	const poly = simulate(
+		[
+			[0, 10],
+			[2000, 10],
+		],
+		4000,
+		voiceModel({ ...hit, polyphonic: "poly" }, 3000),
+	);
 	assert.equal(poly.peak, 2);
 	assert.ok(Math.abs(poly.avg - 1.5) < 1e-9);
 });
@@ -201,7 +232,11 @@ test("tails: what keeps a voice going after its note, and whether it's long enou
 test("stereo files: the stereo samples a sound plays, matched by the sound, not by its name", () => {
 	const song = kitSong.replace('<sound name="RIM">', '<sound name="KICK">').replace('<noteRow drumIndex="1" muted="1"', '<noteRow drumIndex="1"');
 	const stereo = { ...mono, info: { ...mono.info, channels: 2 } };
-	const files = new Map([["SAMPLES/k.wav", mono], ["SAMPLES/r.wav", stereo], ["SAMPLES/c.wav", stereo]]);
+	const files = new Map([
+		["SAMPLES/k.wav", mono],
+		["SAMPLES/r.wav", stereo],
+		["SAMPLES/c.wav", stereo],
+	]);
 	const [kick, kick2, cowb] = first(soundRecords(analysisOf(song, files)), 3);
 	assert.deepEqual(kick.stereoFiles, [], "the first KICK plays a mono file, whatever the other KICK plays");
 	assert.deepEqual(kick2.stereoFiles, ["SAMPLES/r.wav"]);
@@ -231,11 +266,14 @@ test("a voice simulation that fails leaves the records without voice counts, and
 	console.warn = (...args: unknown[]) => warned.push(args);
 	try {
 		const [kick, rim, cowb] = first(soundRecords(a), 3);
-		assert.deepEqual([kick, rim, cowb].map((r) => [r.plays, r.hasNotes, r.avg, r.peak]), [
-			[true, true, null, null],
-			[false, true, null, null],
-			[false, false, null, null],
-		]);
+		assert.deepEqual(
+			[kick, rim, cowb].map((r) => [r.plays, r.hasNotes, r.avg, r.peak]),
+			[
+				[true, true, null, null],
+				[false, true, null, null],
+				[false, false, null, null],
+			],
+		);
 		assert.deepEqual(kick.tail, { kind: "sample", long: false });
 		assert.deepEqual(kick.stereoFiles, []);
 		assert.equal(estimateVoices(a), null);

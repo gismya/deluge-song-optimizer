@@ -45,7 +45,10 @@ test("replacing samples: WAVs keep their names, an AIFF still gets a new .wav na
 	const out = await buildOptimized(pkg, a, findings, selected, { replaceSamples: true });
 	const names = out.entries.filter((e) => e.kind === "converted").map((e) => e.name);
 	assert.ok(names.includes("SAMPLES/DEMO/Hat float.wav"), names.join());
-	assert.ok(names.some((n) => /^SAMPLES\/DEMO\/Pad R&B_OPT_[0-9A-F]{8}\.wav$/.test(n)), names.join());
+	assert.ok(
+		names.some((n) => /^SAMPLES\/DEMO\/Pad R&B_OPT_[0-9A-F]{8}\.wav$/.test(n)),
+		names.join(),
+	);
 	assert.equal(out.songName, "SONGS/DEMO OPT.XML", "the song is only replaced when asked");
 });
 
@@ -58,6 +61,14 @@ test("the example song's advice cards: every advice check it trips, in the table
 	const open = groups.filter((g) => !g.solved).map((g) => g.rule);
 	const solved = groups.filter((g) => g.solved).map((g) => g.rule);
 	assert.deepEqual([...open, ...solved].sort(), [...tripped].sort(), "every tripped check has a card");
-	assert.deepEqual(open, RULES.filter((r) => open.includes(r.id)).map((r) => r.id), "heaviest first");
-	assert.deepEqual(groups.slice(open.length).map((g) => g.rule), solved, "solved cards go last");
+	assert.deepEqual(
+		open,
+		RULES.filter((r) => open.includes(r.id)).map((r) => r.id),
+		"heaviest first",
+	);
+	assert.deepEqual(
+		groups.slice(open.length).map((g) => g.rule),
+		solved,
+		"solved cards go last",
+	);
 });

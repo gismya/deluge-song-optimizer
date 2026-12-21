@@ -62,9 +62,7 @@ const labelOf = (x: Finding) => (x.kind === "fix" ? x.label : undefined) ?? x.ti
 function sampleTable(files: AnalysisFile[]): HTMLDivElement {
 	const session = checked();
 	const notesFor = (f: AnalysisFile) =>
-		session.findings
-			.filter((x) => x.file === f.path && x.kind !== "advice")
-			.map((x) => (x.kind === "fix" && !session.isTicked(x.id) ? `${labelOf(x)} (not ticked)` : labelOf(x)));
+		session.findings.filter((x) => x.file === f.path && x.kind !== "advice").map((x) => (x.kind === "fix" && !session.isTicked(x.id) ? `${labelOf(x)} (not ticked)` : labelOf(x)));
 	const rows = files
 		.sort((x, y) => (x.path < y.path ? -1 : 1))
 		.map((f) => {
@@ -73,12 +71,7 @@ function sampleTable(files: AnalysisFile[]): HTMLDivElement {
 			if (f.wavetable) notes.unshift("wavetable (left as is)");
 			const viaFallback = f.refs.some((r) => r.viaFallback);
 			const folder = f.path.slice(0, f.path.lastIndexOf("/") + 1);
-			const format = [
-				describeFormat(i),
-				i.rate ? `${i.rate / 1000} kHz` : null,
-				i.bits ? (i.float ? "32-bit float" : `${i.bits}-bit`) : null,
-				describeChannels(f),
-			].filter(Boolean);
+			const format = [describeFormat(i), i.rate ? `${i.rate / 1000} kHz` : null, i.bits ? (i.float ? "32-bit float" : `${i.bits}-bit`) : null, describeChannels(f)].filter(Boolean);
 			return h(
 				"tr",
 				{},
@@ -87,7 +80,11 @@ function sampleTable(files: AnalysisFile[]): HTMLDivElement {
 					{ class: "path" },
 					h("span", { class: "filename" }, base(f.path)),
 					// a break opportunity after each slash, so long folders wrap between names, not inside them
-					h("div", { class: "folder muted" }, folder.split("/").flatMap((part, k, all) => (k < all.length - 1 ? [`${part}/`, h("wbr")] : []))),
+					h(
+						"div",
+						{ class: "folder muted" },
+						folder.split("/").flatMap((part, k, all) => (k < all.length - 1 ? [`${part}/`, h("wbr")] : [])),
+					),
 					viaFallback ? h("div", { class: "muted" }, "found in the song's own folder") : null,
 				),
 				h("td", { "data-label": "Format" }, format.join(" · ")),

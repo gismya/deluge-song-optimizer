@@ -134,24 +134,19 @@ export function loadProblems(info: AudioInfo): LoadProblem[] {
 	const add = (code: LoadProblemCode, message: string) => out.push({ code, message });
 	if (info.size === 0) return [{ code: "empty", message: "The file is empty (audio_file_manager.cpp rejects 0-byte files)." }];
 	if (info.size > 1024 ** 3) add("tooBig", "Over 1 GiB (kMaxFileSize).");
-	if (info.container === "aifc")
-		return [{ code: "aifc", message: "AIFF-C (compressed or float AIFF) isn't supported (audio_file_manager.cpp:861-875)." }];
+	if (info.container === "aifc") return [{ code: "aifc", message: "AIFF-C (compressed or float AIFF) isn't supported (audio_file_manager.cpp:861-875)." }];
 	if (!info.container) return [{ code: "notAudio", message: "Not a RIFF/WAVE or FORM/AIFF file." }];
 	if (info.container === "wav") {
 		if (info.formatTag === null) add("noFmt", "No fmt chunk (FILE_CORRUPTED, audio_file.cpp:451-453).");
-		else if (info.extensible)
-			add("extensible", "WAVE_FORMAT_EXTENSIBLE header: the Deluge rejects it (audio_file.cpp:159-166).");
+		else if (info.extensible) add("extensible", "WAVE_FORMAT_EXTENSIBLE header: the Deluge rejects it (audio_file.cpp:159-166).");
 		else if (!(info.formatTag === 1 || (info.formatTag === 3 && info.bits === 32)))
 			add("format", `Format tag ${info.formatTag} at ${info.bits} bits: only PCM, or 32-bit float, loads (audio_file.cpp:159-166).`);
 	} else if (info.commSize !== 18) {
 		add("comm18", `AIFF COMM chunk is ${info.commSize} bytes, the Deluge needs exactly 18 (audio_file.cpp:311-313).`);
 	}
-	if (info.formatTag !== null && ![8, 16, 24, 32].includes(info.bits))
-		add("bits", `${info.bits}-bit audio isn't supported: 8, 16, 24 or 32 only (audio_file.cpp:142-156).`);
-	if (info.formatTag !== null && (info.channels < 1 || info.channels > 2))
-		add("channels", `${info.channels} channels: the Deluge loads mono or stereo only (audio_file.cpp:169-172).`);
-	if (info.formatTag !== null && (info.rate < 5000 || info.rate > 96000))
-		add("rate", `${info.rate} Hz is outside 5000-96000 Hz (audio_file.cpp:179-182).`);
+	if (info.formatTag !== null && ![8, 16, 24, 32].includes(info.bits)) add("bits", `${info.bits}-bit audio isn't supported: 8, 16, 24 or 32 only (audio_file.cpp:142-156).`);
+	if (info.formatTag !== null && (info.channels < 1 || info.channels > 2)) add("channels", `${info.channels} channels: the Deluge loads mono or stereo only (audio_file.cpp:169-172).`);
+	if (info.formatTag !== null && (info.rate < 5000 || info.rate > 96000)) add("rate", `${info.rate} Hz is outside 5000-96000 Hz (audio_file.cpp:179-182).`);
 	if (info.dataOffset < 0) add("noData", "No audio data chunk (FILE_CORRUPTED, audio_file.cpp:451-453).");
 	return out;
 }
@@ -221,7 +216,7 @@ export function encodeWav({
 	channels: Float32Array[];
 	rate: number;
 	bits: number;
-	smpl?: Pick<Smpl, "raw"> & Partial<Pick<Smpl, "loops">> | null;
+	smpl?: (Pick<Smpl, "raw"> & Partial<Pick<Smpl, "loops">>) | null;
 	inst?: Uint8Array | null;
 	dither?: boolean;
 	seed?: number;

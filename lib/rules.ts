@@ -29,7 +29,23 @@
 
 import { decodable } from "./analyze.ts";
 import { recordOf, soundRecords } from "./load.ts";
-import type { AdviceDetected, AdviceFinding, Analysis, AnalysisFile, AudioInfo, ErrorFinding, Finding, FindingHead, FixFinding, LoadProblem, OtherUsers, Rule, Sound, SoundRecord, StereoClass } from "./types.ts";
+import type {
+	AdviceDetected,
+	AdviceFinding,
+	Analysis,
+	AnalysisFile,
+	AudioInfo,
+	ErrorFinding,
+	Finding,
+	FindingHead,
+	FixFinding,
+	LoadProblem,
+	OtherUsers,
+	Rule,
+	Sound,
+	SoundRecord,
+	StereoClass,
+} from "./types.ts";
 import type { XmlNode } from "./xml.ts";
 
 const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
@@ -82,8 +98,7 @@ function plainProblem(p: LoadProblem, info: AudioInfo): string {
 }
 
 // A file some fix rule offers to convert (whether or not it ends up ticked).
-const wouldConvert = (f: AnalysisFile): boolean =>
-	f.info.rate !== 44100 || f.info.channels === 2 || srcBits(f.info) > 16 || f.info.container === "aiff" || f.info.extensible || f.info.formatTag !== 1;
+const wouldConvert = (f: AnalysisFile): boolean => f.info.rate !== 44100 || f.info.channels === 2 || srcBits(f.info) > 16 || f.info.container === "aiff" || f.info.extensible || f.info.formatTag !== 1;
 
 export const RULES: Rule[] = [
 	// ---- errors ----
@@ -94,7 +109,7 @@ export const RULES: Rule[] = [
 		when: "A sample the song uses isn't in what you opened (or, over USB, isn't on the card).",
 		gist: "a sample the song names isn't there, so that sound is silent.",
 		cite: "storage/audio/audio_file_manager.cpp:481-760 (no card-wide search); processing/source.cpp:112-125",
-		learnMore: {"label": "SD card layout", "url": "https://delugecommunity.com/guidebook/15-songs-and-files/03-sd-card-layout/#samples-and-recordings"},
+		learnMore: { label: "SD card layout", url: "https://delugecommunity.com/guidebook/15-songs-and-files/03-sd-card-layout/#samples-and-recordings" },
 		detect(a) {
 			const byPath = new Map();
 			for (const r of a.refs) {
@@ -117,7 +132,7 @@ export const RULES: Rule[] = [
 		when: "The file isn't a WAV or AIFF the Deluge reads (a compressed AIFF, an unusual WAV type, more than 2 channels, a rate outside 5–96 kHz), or it's empty, damaged or over 1 GB.",
 		gist: "the file is in a form the Deluge won't play.",
 		cite: "storage/audio/audio_file.cpp:131-186, 308-354; audio_file_manager.cpp:861-875",
-		learnMore: {"label": "Audio files the Deluge plays", "url": "https://delugecommunity.com/manual/device_overview/audio_files/"},
+		learnMore: { label: "Audio files the Deluge plays", url: "https://delugecommunity.com/manual/device_overview/audio_files/" },
 		detect(a) {
 			return [...a.files.values()]
 				.filter((f) => f.problems.length)
@@ -294,13 +309,13 @@ export const RULES: Rule[] = [
 		gist: "the most expensive way to play a sample.",
 		why: "Time-stretching is the most expensive way to play a sample. Turn it off where you don't need it.",
 		cite: "model/voice/voice_unison_part_source.cpp:143-150, 201-218; model/voice/voice_sample.cpp:1323-1369",
-		learnMore: {"label": "Time-stretching & pitch shifting", "url": "https://delugecommunity.com/guidebook/16-audio/14-time-stretching-pitch-shifting/"},
+		learnMore: { label: "Time-stretching & pitch shifting", url: "https://delugecommunity.com/guidebook/16-audio/14-time-stretching-pitch-shifting/" },
 		detect(a) {
 			return a.sounds
 				.filter((s) => s.timeStretch)
 				.map((s) => ({
 					subject: s.name,
-						sound: a.sounds.indexOf(s),
+					sound: a.sounds.indexOf(s),
 					message: `${s.name}: its sample is time-stretched (PITCH/SPEED independent, or SPEED moved). That's the most expensive way to play a sample. Turn it off where you don't need it.`,
 				}));
 		},
@@ -313,7 +328,7 @@ export const RULES: Rule[] = [
 		gist: "stretched in real time for as long as it plays.",
 		why: "Stretching an audio clip in real time to keep it in time is heavy, for as long as it plays. Converting the file to 44.1 kHz (ticked above) fixes the rate; a file cut to the clip's length at this tempo fixes the length. Or link PITCH/SPEED: it then changes speed like a record, which is light, but its pitch follows the tempo.",
 		cite: "model/clip/audio_clip.cpp:602-675 (independent: stretched unless within about 0.7% of the clip's length at a native rate with no transpose; linked: only with transpose or cents); docs: manual/device_overview/audio_files.mdx (audio clips are always stretched to stay in sync)",
-		learnMore: {"label": "Independent pitch / speed", "url": "https://delugecommunity.com/guidebook/16-audio/14-time-stretching-pitch-shifting/#independent-pitch--speed-control"},
+		learnMore: { label: "Independent pitch / speed", url: "https://delugecommunity.com/guidebook/16-audio/14-time-stretching-pitch-shifting/#independent-pitch--speed-control" },
 		detect(a) {
 			const spt = a.scan.samplesPerTick;
 			return a.audioClips
@@ -330,7 +345,11 @@ export const RULES: Rule[] = [
 					const offTempo = speed < 16661327 / 2 ** 24 || speed >= 16893911 / 2 ** 24;
 					const transposed = !!(c.transpose || c.cents);
 					const why = c.pitchSpeedIndependent
-						? [f.info.rate !== 44100 && `${f.info.rate / 1000} kHz`, transposed && "transposed", offTempo && `${Math.abs(Math.round((speed - 1) * 100)) || "<1"}% ${speed > 1 ? "faster" : "slower"} to fit the tempo`]
+						? [
+								f.info.rate !== 44100 && `${f.info.rate / 1000} kHz`,
+								transposed && "transposed",
+								offTempo && `${Math.abs(Math.round((speed - 1) * 100)) || "<1"}% ${speed > 1 ? "faster" : "slower"} to fit the tempo`,
+							]
 						: [transposed && "transposed with PITCH/SPEED linked"];
 					return { c, f, why: why.filter(Boolean), onlyRate: c.pitchSpeedIndependent && f.info.rate !== 44100 && !transposed && !offTempo };
 				})
@@ -353,7 +372,7 @@ export const RULES: Rule[] = [
 		gist: "each unison voice is a full copy of the sound.",
 		why: "Every note plays as many copies of the sound as UNISON > NUMBER says. Lower it where you don't need the thickness.",
 		cite: "model/voice/voice.cpp:1970 (each unison part renders the whole source); processing/source.cpp:94-96",
-		learnMore: {"label": "Setting the synth unison", "url": "https://delugecommunity.com/guidebook/07-synthesizers/09-deluge-voices/#setting-the-synth-unison"},
+		learnMore: { label: "Setting the synth unison", url: "https://delugecommunity.com/guidebook/07-synthesizers/09-deluge-voices/#setting-the-synth-unison" },
 		detect(a) {
 			return a.sounds
 				.filter((s) => s.unison > 1)
@@ -376,7 +395,7 @@ export const RULES: Rule[] = [
 		gist: "long notes or the arpeggiator stack up voices.",
 		why: "Notes keep sounding and stack up. Set POLYPHONY to AUTO, shorten the release (the decay, with SUSTAIN at 0; a one-shot sample plays to its end, so move its END in or set REPEAT to CUT), or lower MAX VOICES: past it, the oldest note fades out.",
 		cite: "processing/sound/sound.cpp:1612-1644 (non-POLY releases older voices); sound.cpp:1926-1960 (allowNoteTails: no note-offs for one-shot samples or SUSTAIN 0); model/voice/voice.cpp:581; sound.cpp:4909-4915 (maxVoices, default 8, sound.h:121); gui/menu_item/voice/polyphony.h (1-16 or OFF = 127, POLY only)",
-		learnMore: {"label": "Polyphony and maximum voices", "url": "https://delugecommunity.com/guidebook/07-synthesizers/09-deluge-voices/#setting-the-synth-polyphony"},
+		learnMore: { label: "Polyphony and maximum voices", url: "https://delugecommunity.com/guidebook/07-synthesizers/09-deluge-voices/#setting-the-synth-polyphony" },
 		detect(a) {
 			// the tail that keeps its voices going, if it's long (load.ts tailOf)
 			const longTail = (s: Sound) => {
@@ -410,7 +429,7 @@ export const RULES: Rule[] = [
 		gist: "extra arpeggiator notes, each one a voice.",
 		why: "Chords play up to 4 notes on a step, and ratchets split a step into 2, 4 or 8 quick notes. Each note is a voice, and with a long release they pile up. Lower them, or their probability, in the arpeggiator's RANDOMIZER menu where you don't need them. The voice counts on this page don't include these notes.",
 		cite: "modulation/arpeggiator.cpp:588-616 (ratchets: 2, 4 or 8 notes), 1415-1440 (chords: up to 3 more notes); docs: features/arpeggiator.mdx (Randomizer)",
-		learnMore: {"label": "The arpeggiator's randomizer: ratchets and chords", "url": "https://delugecommunity.com/features/arpeggiator/#randomizer-rand"},
+		learnMore: { label: "The arpeggiator's randomizer: ratchets and chords", url: "https://delugecommunity.com/features/arpeggiator/#randomizer-rand" },
 		detect(a) {
 			return a.sounds
 				.filter((s) => s.arpNotes?.chords || s.arpNotes?.ratchets)
@@ -433,13 +452,13 @@ export const RULES: Rule[] = [
 		gist: "every note is recalculated live; LINEAR is cheaper.",
 		why: "Pitch that moves is costly: the Deluge recalculates every note live at its finest quality. INTERPOLATION set to LINEAR in the oscillator menu cut such a voice's cost by about a quarter on firmware 1.3; very high notes may sound a little harsher.",
 		cite: "model/voice/voice.cpp:2131-2192 (no cache with porta, or env/LFO/random/aftertouch to pitch); model/voice/voice_sample.cpp:430-439 (pitch change drops the cache); model/sample/sample_controls.cpp:28-50 (linear: 2 taps, sinc: 16)",
-		learnMore: {"label": "Sample interpolation and pitch", "url": "https://delugecommunity.com/guidebook/21-settings-and-system/05-deluge-cpu-performance/#sample-interpolation--pitch"},
+		learnMore: { label: "Sample interpolation and pitch", url: "https://delugecommunity.com/guidebook/21-settings-and-system/05-deluge-cpu-performance/#sample-interpolation--pitch" },
 		detect(a) {
 			return a.sounds
 				.filter((s) => s.pitchMovers?.length)
 				.map((s) => ({
 					subject: s.name,
-						sound: a.sounds.indexOf(s),
+					sound: a.sounds.indexOf(s),
 					detail: s.pitchMovers.join(", "),
 					message: `${s.name}: ${s.pitchMovers.join(", ")} moves a sample's pitch, so every note is recalculated live. INTERPOLATION set to LINEAR is cheaper.`,
 				}));
@@ -453,7 +472,7 @@ export const RULES: Rule[] = [
 		gist: "the analog delay is among the heaviest effects.",
 		why: "The analog delay is one of the heaviest effects, the Deluge's documentation says (not measured here). Turn the delay's ANALOG off where you don't need its warmth: the digital delay is lighter.",
 		cite: "dsp/delay/delay.cpp:98 (runs while feedback is above 0), 330-350 (analog saturation on every sample); docs: manual/device_overview/cpu_and_memory.mdx, guidebook/11-effects/06-delay.mdx (not measured on hardware here)",
-		learnMore: {"label": "The delay's ANALOG setting", "url": "https://delugecommunity.com/guidebook/11-effects/06-delay/#analog"},
+		learnMore: { label: "The delay's ANALOG setting", url: "https://delugecommunity.com/guidebook/11-effects/06-delay/#analog" },
 		detect(a) {
 			return a.analogDelays.map((d) => ({ subject: d.name, sound: d.sound ?? null, message: `${d.name}: its delay is on with ANALOG on.` }));
 		},
@@ -467,13 +486,13 @@ export const RULES: Rule[] = [
 		gist: "6-operator FM on every voice; VINTAGE is the slowest engine.",
 		why: "A DX7 oscillator runs 6-operator FM on every voice, and the VINTAGE engine is the slowest (AUTO picks it for some algorithms). Fewer voices, or ENGINE VERSION set to MODERN, help.",
 		cite: "dsp/dx/dx7note.cpp:66-78 (the MkI core, VINTAGE, is the slow path); gui/menu_item/dx/engine_select.cpp:46 (auto, modern, vintage); model/voice/voice.cpp:1273+; LINEAR: hardware run on 1.3, a voice with LFO pitch 1.90x, with LINEAR 1.46x",
-		learnMore: {"label": "DX7 engine versions", "url": "https://delugecommunity.com/features/dx_synth/#engine-versions"},
+		learnMore: { label: "DX7 engine versions", url: "https://delugecommunity.com/features/dx_synth/#engine-versions" },
 		detect(a) {
 			return a.sounds
 				.filter((s) => s.oscTypes.includes("dx7"))
 				.map((s) => ({
 					subject: s.name,
-						sound: a.sounds.indexOf(s),
+					sound: a.sounds.indexOf(s),
 					detail: s.dx7EngineMode === "2" ? "VINTAGE engine" : null,
 					message: `${s.name}: a DX7 oscillator runs 6-operator FM on every voice${
 						s.dx7EngineMode === "2" ? ", and its ENGINE VERSION is VINTAGE, the slowest" : ""
@@ -490,12 +509,11 @@ export const RULES: Rule[] = [
 		gist: "one of the heaviest mod FX.",
 		why: "MOD-FX TYPE Grain is one of the heaviest mod FX. Another type, or none, is lighter.",
 		cite: "model/mod_controllable/mod_controllable_audio.cpp:168-174",
-		learnMore: {"label": "Mod FX types", "url": "https://delugecommunity.com/guidebook/11-effects/08-modulation-effects/#mod-fx-types-and-their-controls"},
+		learnMore: { label: "Mod FX types", url: "https://delugecommunity.com/guidebook/11-effects/08-modulation-effects/#mod-fx-types-and-their-controls" },
 		detect(a) {
 			return a.sounds
 				.filter((s) => s.modFXType === "grain")
-				.map((s) => ({ subject: s.name,
-						sound: a.sounds.indexOf(s), message: `${s.name}: MOD-FX TYPE is Grain, one of the heaviest mod FX. Another type, or none, is lighter.` }));
+				.map((s) => ({ subject: s.name, sound: a.sounds.indexOf(s), message: `${s.name}: MOD-FX TYPE is Grain, one of the heaviest mod FX. Another type, or none, is lighter.` }));
 		},
 	},
 	{
@@ -507,13 +525,13 @@ export const RULES: Rule[] = [
 		gist: "runs on every voice, even with the filter open.",
 		why: "LPF MODE Drive runs on every voice, even with the filter open. Use 24dB where you don't need the drive.",
 		cite: "processing/sound/sound.cpp:2526-2537 (drive LPF always runs); dsp/filter/lpladder.cpp:58-75",
-		learnMore: {"label": "Filter modes", "url": "https://delugecommunity.com/guidebook/07-synthesizers/07-filters/"},
+		learnMore: { label: "Filter modes", url: "https://delugecommunity.com/guidebook/07-synthesizers/07-filters/" },
 		detect(a) {
 			return a.sounds
 				.filter((s) => s.lpfMode === "24dBDrive")
 				.map((s) => ({
 					subject: s.name,
-						sound: a.sounds.indexOf(s),
+					sound: a.sounds.indexOf(s),
 					message: `${s.name}: LPF MODE is Drive, which runs on every voice even with the filter open. Use 24dB if you don't need the drive.`,
 				}));
 		},
@@ -526,7 +544,7 @@ export const RULES: Rule[] = [
 		gist: "each filter that's on adds work to every voice.",
 		why: "Each filter that's on adds work to every voice: about a third more for a simple synth voice. Listed first: open filters kept on only by the Y cable new sounds get (from MPE or a mod wheel). It does nothing without such a controller, so delete it if you don't use one. Switch the others off only where you don't hear them: LPF FREQUENCY all the way up with MORPH at 0 and nothing patched to it, HPF FREQUENCY all the way down, or MODE OFF.",
 		cite: "processing/sound/sound.cpp:2526-2537 (doLPF/doHPF), 3217-3219; model/voice/voice.cpp:997-998 (MODE OFF); hardware run on 1.4: a running filter costs 1.25-1.55x a 470 ns saw voice; Y: model/instrument/melodic_instrument.cpp:358-391, default patch processing/sound/sound.cpp:274-294",
-		learnMore: {"label": "Filters: modes and morph", "url": "https://delugecommunity.com/guidebook/07-synthesizers/07-filters/"},
+		learnMore: { label: "Filters: modes and morph", url: "https://delugecommunity.com/guidebook/07-synthesizers/07-filters/" },
 		detect(a) {
 			const say: Record<string, string> = { set: "", morph: " (open, kept on by MORPH)", cable: " (open, kept on by a cable)", expression: " (open, kept on only by the Y cable)" };
 			return a.sounds
@@ -552,7 +570,7 @@ export const RULES: Rule[] = [
 		gist: "about 5% of the CPU while anything sends to it.",
 		why: "The reverb runs while anything sends to it, and for 12 seconds after: about 5% of the CPU on firmware 1.4, however many send. To stop it, set REVERB › AMOUNT to 0 on everything listed.",
 		cite: "processing/engines/audio_engine.cpp:1063-1066 (on while sent to, 12 s hold); model/mod_controllable/mod_controllable_audio.cpp:272-274; hardware run on 1.4: about 1.2 µs a sample, 5.4% of the budget",
-		learnMore: {"label": "Setting the reverb send", "url": "https://delugecommunity.com/guidebook/11-effects/07-reverb/#setting-reverb-send-amount"},
+		learnMore: { label: "Setting the reverb send", url: "https://delugecommunity.com/guidebook/11-effects/07-reverb/#setting-reverb-send-amount" },
 		detect(a) {
 			return a.reverbSenders.map((name) => ({ subject: name, message: `${name} sends to the reverb, which keeps it running (about 5% of the CPU).` }));
 		},
@@ -565,7 +583,7 @@ export const RULES: Rule[] = [
 		when: "The song has more than 50 sounds (synths and kit rows together).",
 		gist: "past about 50 sounds the per-sound overhead shows.",
 		cite: "website manual, cpu_and_memory.mdx (per-sound overhead); processing/sound/sound.cpp:2176-2215",
-		learnMore: {"label": "What uses CPU", "url": "https://delugecommunity.com/guidebook/21-settings-and-system/05-deluge-cpu-performance/#considerations-for-cpu-power"},
+		learnMore: { label: "What uses CPU", url: "https://delugecommunity.com/guidebook/21-settings-and-system/05-deluge-cpu-performance/#considerations-for-cpu-power" },
 		detect(a) {
 			return a.sounds.length > 50
 				? [
@@ -647,7 +665,7 @@ export const RULES: Rule[] = [
 		gist: "other songs keep the original files.",
 		why: "Other songs aren't changed: they keep the original files. Check them here too if you want them lighter.",
 		cite: "storage/audio/audio_file_manager.cpp:435-461 (a song loads the files it names; converted files get new names, so other songs keep the originals)",
-		learnMore: {"label": "Collect media: give a song its own copies", "url": "https://delugecommunity.com/guidebook/15-songs-and-files/02-collect-media-function/"},
+		learnMore: { label: "Collect media: give a song its own copies", url: "https://delugecommunity.com/guidebook/15-songs-and-files/02-collect-media-function/" },
 		detect: (a, _earlier, { otherUsers }) =>
 			otherUsers
 				? convertible(a)

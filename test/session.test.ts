@@ -38,7 +38,10 @@ const noYield = { yieldEvery: async () => {} };
 
 async function open(
 	files: Record<string, string | Uint8Array>,
-	song = must(Object.keys(files).find((p) => /^SONGS\/[^/]+\.xml$/i.test(p)), "a song"),
+	song = must(
+		Object.keys(files).find((p) => /^SONGS\/[^/]+\.xml$/i.test(p)),
+		"a song",
+	),
 	opts?: { reserved?: ReadonlySet<string> },
 ) {
 	const pkg = mem(files);
@@ -105,8 +108,14 @@ test("the size estimate is the size the planner writes", async () => {
 		const unchanged = [...s.analysis.files.values()].filter((f) => !changes.some((c) => c.from === f.path));
 		for (const f of unchanged) assert.equal(s.sizeOf(f.path), f.size, `${label}: ${f.path} unchanged`);
 		const { before, after } = s.summary();
-		assert.equal(before, [...s.analysis.files.values()].reduce((n, f) => n + f.size, 0));
-		assert.equal(after, [...s.analysis.files.values()].reduce((n, f) => n + (sizes.get(changes.find((c) => c.from === f.path)?.to ?? "") ?? f.size), 0));
+		assert.equal(
+			before,
+			[...s.analysis.files.values()].reduce((n, f) => n + f.size, 0),
+		);
+		assert.equal(
+			after,
+			[...s.analysis.files.values()].reduce((n, f) => n + (sizes.get(changes.find((c) => c.from === f.path)?.to ?? "") ?? f.size), 0),
+		);
 	};
 	await check("default fixes");
 	for (const f of s.fixes) s.tick(f.id, true);
@@ -155,7 +164,10 @@ test("reading the other songs adds who else uses the samples and keeps the choic
 	assert.equal(s.key(), key, "the choice stays");
 	assert.notEqual(s.summary(), before, "worked out again");
 	const shared = s.findings.filter((f) => f.rule === "A-shared");
-	assert.deepEqual(shared.map((f) => f.file), ["SAMPLES/k.wav"]);
+	assert.deepEqual(
+		shared.map((f) => f.file),
+		["SAMPLES/k.wav"],
+	);
 	assert.deepEqual(s.summary().shared, ["SAMPLES/k.wav"]);
 	assert.ok(s.summary().advice.some((g) => g.rule === "A-shared"));
 	s.setReplace({ replaceSamples: true });
@@ -167,7 +179,10 @@ test("the summary: what the ticked fixes do, and what's left over", async () => 
 	const sum = s.summary();
 	assert.equal(s.summary(), sum, "worked out once per choice");
 	assert.equal(s.replaceEffects(), s.replaceEffects(), "so are the replace effects");
-	assert.deepEqual(sum.errors.map((f) => f.rule), ["E-missing", "E-unloadable"]);
+	assert.deepEqual(
+		sum.errors.map((f) => f.rule),
+		["E-missing", "E-unloadable"],
+	);
 	assert.equal(sum.soundChanging, 0);
 	assert.equal(sum.shared, null, "unknown until the other songs are read");
 	assert.deepEqual(sum.restored, ["SAMPLES/DEMO/Snare.wav"]);

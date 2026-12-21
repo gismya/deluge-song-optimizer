@@ -37,7 +37,12 @@ export function renderAdvice(): void {
 	if (!advice) return;
 	// one group per setting, heaviest first: what the ticked fixes take care of is solved and goes last
 	const groups = checked().summary().advice;
-	const open = (state.adviceOpen ??= new Set(groups.filter((g) => !g.solved).slice(0, 2).map((g) => g.rule)));
+	const open = (state.adviceOpen ??= new Set(
+		groups
+			.filter((g) => !g.solved)
+			.slice(0, 2)
+			.map((g) => g.rule),
+	));
 	const intro = $("advice-intro");
 	if (intro) intro.textContent = words().adviceIntro;
 	// the ticked fix that takes care of it, by its title (rules.ts solvedBy, report.ts solvedByFix)
@@ -87,9 +92,7 @@ export function renderAdvice(): void {
 											"ul",
 											{ class: "cases" },
 											shown.map(caseItem),
-											rest.length
-												? h("li", {}, h("details", {}, h("summary", {}, `and ${rest.length} more`), h("ul", { class: "cases" }, rest.map(caseItem))))
-												: null,
+											rest.length ? h("li", {}, h("details", {}, h("summary", {}, `and ${rest.length} more`), h("ul", { class: "cases" }, rest.map(caseItem)))) : null,
 										)
 									: null,
 								g.silent ? h("p", { class: "muted" }, `Left out: ${plural(g.silent, "sound")} that no clip plays (no notes, or only in muted rows).`) : null,
@@ -127,9 +130,7 @@ export function measureOnDeluge(): HTMLElement {
 				" is the most voices that played at once since you opened it (",
 				h("a", { href: "https://delugecommunity.com/guidebook/07-synthesizers/09-deluge-voices/#checking-voice-usage", target: "_blank", rel: "noopener" }, "how to read it"),
 				").",
-				busiest?.avg
-					? ` From its notes, this song's busiest section plays about ${voiceCount(busiest.avg)} voices at a time, so expect a number near that.`
-					: null,
+				busiest?.avg ? ` From its notes, this song's busiest section plays about ${voiceCount(busiest.avg)} voices at a time, so expect a number near that.` : null,
 			),
 		),
 		h(

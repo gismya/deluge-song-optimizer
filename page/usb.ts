@@ -13,11 +13,9 @@ function midiUnavailable(reason: "denied" | "none"): void {
 	const safari = /Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua);
 	const firefox = /Firefox\//.test(ua);
 	let msg: string;
-	if (reason === "denied")
-		msg = "The browser didn't allow MIDI with SysEx. Allow it for this page (the site settings, next to the address bar) and try again.";
+	if (reason === "denied") msg = "The browser didn't allow MIDI with SysEx. Allow it for this page (the site settings, next to the address bar) and try again.";
 	else if (safari) msg = "Safari has no Web MIDI, so it can't talk to the Deluge. Use Chrome, Edge or Opera, or use the zip or folder input.";
-	else if (firefox)
-		msg = "Firefox needs a site-permission add-on for MIDI with SysEx: it offers to install one when you connect. If it didn't, use Chrome or Edge, or the zip or folder input.";
+	else if (firefox) msg = "Firefox needs a site-permission add-on for MIDI with SysEx: it offers to install one when you connect. If it didn't, use Chrome or Edge, or the zip or folder input.";
 	else msg = "This browser has no Web MIDI with SysEx. Use Chrome, Edge or Opera on a computer, or the zip or folder input.";
 	if (!window.isSecureContext) msg += " (Web MIDI also needs https:// or http://localhost.)";
 	status(msg, true);

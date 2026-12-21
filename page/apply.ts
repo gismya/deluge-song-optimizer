@@ -12,8 +12,7 @@ export function setBusy(on: boolean): void {
 	state.busy = on;
 	renderApply();
 	// nothing that leaves or replaces this song while a zip builds or a write runs: a write cut short leaves a .TMP
-	for (const el of [$("restart"), $("change-source"), $("song-go"), $("song-select"), $("another-song"), ...document.querySelectorAll<HTMLButtonElement>(".verdict button")])
-		el.disabled = on;
+	for (const el of [$("restart"), $("change-source"), $("song-go"), $("song-select"), $("another-song"), ...document.querySelectorAll<HTMLButtonElement>(".verdict button")]) el.disabled = on;
 }
 
 export function renderApply(): void {
@@ -45,19 +44,15 @@ export function renderApply(): void {
 	$("result").hidden = !state.results.zip;
 	$("result-stale").hidden = !state.results.zip || zipCurrent;
 	$("download").classList.toggle("primary", zipCurrent);
-	if (state.results.zip)
-		$("download").textContent = `${zipCurrent ? "Download" : "Download the earlier zip"} “${state.results.zip.song}” (${state.results.zip.size})`;
+	if (state.results.zip) $("download").textContent = `${zipCurrent ? "Download" : "Download the earlier zip"} “${state.results.zip.song}” (${state.results.zip.size})`;
 	$("zip-new-only").hidden = !state.results.zip?.newOnly;
 	$("usb-tip").hidden = !!pkg.device;
 	$("device-stale").hidden = !lastWrite || writeCurrent;
 	$("device-result").hidden = !state.results.writes.length;
 	if (lastWrite) {
 		$("device-song").textContent = lastWrite.song;
-		$("device-originals").textContent = lastWrite.replaced
-			? `It replaced ${plural(lastWrite.replaced, "original file")}, as you chose.`
-			: "The original song and samples are as they were.";
-		$("device-history").textContent =
-			state.results.writes.length > 1 ? `Written so far: ${joinAnd(state.results.writes.map((x) => `“${x.song}”`))}. The latest is ${lastWrite.song}.` : "";
+		$("device-originals").textContent = lastWrite.replaced ? `It replaced ${plural(lastWrite.replaced, "original file")}, as you chose.` : "The original song and samples are as they were.";
+		$("device-history").textContent = state.results.writes.length > 1 ? `Written so far: ${joinAnd(state.results.writes.map((x) => `“${x.song}”`))}. The latest is ${lastWrite.song}.` : "";
 		$("device-files").replaceChildren(...lastWrite.files.map((p) => h("li", {}, h("code", {}, p))));
 	}
 	// what's left to sort out, as of the latest result (not the current ticks)

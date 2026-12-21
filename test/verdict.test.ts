@@ -32,7 +32,10 @@ const stateOf = (s: CheckSession): PageState => ({
 test("a sample raised to 44.1 kHz gets bigger: the verdict doesn't call it lighter, and says it grows", async () => {
 	const s = await oneSample(22050);
 	const { converted, before, after } = s.summary();
-	assert.deepEqual(converted.map((c) => c.path), ["SAMPLES/LO.WAV"]);
+	assert.deepEqual(
+		converted.map((c) => c.path),
+		["SAMPLES/LO.WAV"],
+	);
 	assert.ok(after > before * 1.9, "the file doubles");
 	const { verdict } = pageText(stateOf(s));
 	assert.doesNotMatch(verdict.headline, /lighter/);
@@ -139,7 +142,11 @@ table(
 			{ summary: { ticked: ticked(1), converted: [file(1000, 1002)] } },
 			"The ticked fixes make 1 sample easier for the Deluge to play without changing the sound.",
 		],
-		["2 lighter, 3 not", { summary: { ticked: ticked(5), converted: [file(100, 50), file(100, 50), file(100, 200), file(100, 96), file(100, 104)] } }, "The ticked fixes make 2 samples lighter and 3 easier for the Deluge to play without changing the sound."],
+		[
+			"2 lighter, 3 not",
+			{ summary: { ticked: ticked(5), converted: [file(100, 50), file(100, 50), file(100, 200), file(100, 96), file(100, 104)] } },
+			"The ticked fixes make 2 samples lighter and 3 easier for the Deluge to play without changing the sound.",
+		],
 		["5% smaller is about the same", { summary: { ticked: ticked(1), converted: [file(1000, 950)] } }, "The ticked fixes make 1 sample easier for the Deluge to play without changing the sound."],
 		["over 5% smaller is lighter", { summary: { ticked: ticked(1), converted: [file(1000, 949)] } }, "The ticked fixes make 1 sample lighter without changing the sound."],
 		["a fix ticked by default, unticked", { fixes: ticked(2) }, "No fixes are ticked."],

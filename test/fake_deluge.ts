@@ -479,7 +479,8 @@ export class FakeDeluge {
 		let err = FR.OK;
 		if (!fp || !node) err = fp ? FR.NO_FILE : FR.NO_PATH;
 		else if (!tp?.isDir) err = FR.NO_PATH;
-		else if (tp.children.has(tn.toLowerCase())) err = FR.EXIST; // f_rename never replaces
+		else if (tp.children.has(tn.toLowerCase()))
+			err = FR.EXIST; // f_rename never replaces
 		else {
 			fp.children.delete(fn.toLowerCase());
 			node.name = tn;

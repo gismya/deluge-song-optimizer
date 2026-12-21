@@ -151,10 +151,7 @@ async function main() {
 	const fs = await waitForDeluge(transport, Number(opt("--boot-timeout", 120)));
 	const summary: Summary = { connectedAfterS: secs(t0), session: fs.session };
 	if (flag("--heartbeat"))
-		setInterval(
-			() => log(`heartbeat: pending ${JSON.stringify([...fs.pending.keys()])} quarantine ${JSON.stringify([...fs.quarantine])} stats ${JSON.stringify(fs.stats)}`),
-			2000,
-		).unref();
+		setInterval(() => log(`heartbeat: pending ${JSON.stringify([...fs.pending.keys()])} quarantine ${JSON.stringify([...fs.quarantine])} stats ${JSON.stringify(fs.stats)}`), 2000).unref();
 	log(`connected after ${summary.connectedAfterS.toFixed(1)} s, session ${JSON.stringify(fs.session)}`);
 
 	const seeded: string[] = [];

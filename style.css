@@ -17,7 +17,9 @@
 	--warn: light-dark(#8a5a00, #ffcc66);
 	--radius: 12px;
 	accent-color: var(--accent);
-	font: 16px/1.55 system-ui, sans-serif;
+	font:
+		16px / 1.55 system-ui,
+		sans-serif;
 	color: var(--fg);
 	background: var(--bg);
 }

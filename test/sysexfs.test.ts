@@ -19,7 +19,10 @@ test("7-bit packing round trip, every length up to 30 and a big block", () => {
 		const src = bytes(n, n + 1);
 		const packed = pack7(src);
 		assert.equal(packed.length, n + Math.ceil(n / 7), `length ${n}`);
-		assert.ok(packed.every((b) => b < 0x80), "7-bit clean");
+		assert.ok(
+			packed.every((b) => b < 0x80),
+			"7-bit clean",
+		);
 		assert.deepEqual(unpack7(packed), src, `round trip ${n}`);
 	}
 	const big = bytes(5000, 9);
@@ -83,7 +86,13 @@ test("session, ping, dir with paging past 25 entries", async () => {
 	assert.deepEqual(fs.ids, [9, 10, 11, 12, 13, 14, 15]);
 	const list = await fs.dir("SAMPLES/MANY");
 	assert.equal(list.length, 61);
-	assert.equal(list.filter((e) => e.isDir).map((e) => e.name).join(), "SUB");
+	assert.equal(
+		list
+			.filter((e) => e.isDir)
+			.map((e) => e.name)
+			.join(),
+		"SUB",
+	);
 	assert.equal(list.find((e) => e.name === "S42.WAV")?.size, 52);
 	await assert.rejects(fs.dir("NOPE"), (e) => e instanceof SysexFsError && e.code === FR.NO_PATH);
 	assert.equal((await fs.stat("samples/many/s07.wav"))?.name, "S07.WAV", "case-insensitive");

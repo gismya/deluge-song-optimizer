@@ -56,11 +56,7 @@ export interface CheckSession {
  *   pkg, analysis: what analyze(pkg, songPath) read. reserved: lower-case song paths this page zipped or wrote before
  *   (a live Set the page owns for the package), so the next song name is really free. rules: the rules table (RULES).
  */
-export function checkSession(
-	pkg: Package,
-	analysis: Analysis,
-	{ reserved = new Set(), rules = RULES }: { reserved?: ReadonlySet<string>; rules?: readonly Rule[] } = {},
-): CheckSession {
+export function checkSession(pkg: Package, analysis: Analysis, { reserved = new Set(), rules = RULES }: { reserved?: ReadonlySet<string>; rules?: readonly Rule[] } = {}): CheckSession {
 	const fixesOf = (all: readonly Finding[]) => all.filter((f): f is FixFinding => f.kind === "fix");
 	let otherUsers: OtherUsers | null = null;
 	let findings: readonly Finding[] = runRules(analysis, { rules });

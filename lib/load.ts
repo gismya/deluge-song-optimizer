@@ -59,11 +59,10 @@ const LONG_TAIL = SR / 2;
 
 // util/lookuptables/lookuptables.cpp releaseRateTable64; lookupReleaseRate() in util/functions.cpp:1340.
 const RELEASE_RATE = [
-	1959518848, 240577040, 126456408, 84972672, 63518640, 50408868, 41567836, 35202512, 30400724, 26649400, 23637820, 21166812,
-	19102814, 17352918, 15850494, 14546511, 13404089, 12394955, 11497068, 10692993, 9968758, 9313033, 8716538, 8171592, 7671792,
-	7211749, 6786901, 6393359, 6027784, 5687299, 5369406, 5071928, 4792960, 4530827, 4284050, 4051316, 3831462, 3623446,
-	3426337, 3239300, 3061582, 2892503, 2731448, 2577859, 2431229, 2291096, 2157036, 2028664, 1905625, 1787593, 1674270,
-	1565377, 1460662, 1359888, 1262836, 1169305, 1079105, 992062, 908014, 826807, 748301, 672363, 598870, 527703, 458757,
+	1959518848, 240577040, 126456408, 84972672, 63518640, 50408868, 41567836, 35202512, 30400724, 26649400, 23637820, 21166812, 19102814, 17352918, 15850494, 14546511, 13404089, 12394955, 11497068,
+	10692993, 9968758, 9313033, 8716538, 8171592, 7671792, 7211749, 6786901, 6393359, 6027784, 5687299, 5369406, 5071928, 4792960, 4530827, 4284050, 4051316, 3831462, 3623446, 3426337, 3239300,
+	3061582, 2892503, 2731448, 2577859, 2431229, 2291096, 2157036, 2028664, 1905625, 1787593, 1674270, 1565377, 1460662, 1359888, 1262836, 1169305, 1079105, 992062, 908014, 826807, 748301, 672363,
+	598870, 527703, 458757,
 ];
 
 function lookupReleaseRate(param: number): number {
@@ -83,7 +82,7 @@ function lookupReleaseRate(param: number): number {
 export function stageSamples(param: number | null | undefined, neutral: number): number {
 	// The patcher adds the preset value scaled by the param's range, 2^30 for envelope stages (functions.cpp
 	// getParamRange, patcher.cpp cableToExpParamWithoutRangeAdjustment): a quarter of it reaches the lookup.
-	const patched = Math.trunc(Number(BigInt(param ?? PARAM_MIN) * 1073741824n >> 32n));
+	const patched = Math.trunc(Number((BigInt(param ?? PARAM_MIN) * 1073741824n) >> 32n));
 	const final = Math.floor((neutral * lookupReleaseRate(patched)) / 2 ** 32);
 	return 8388608 / Math.max(1, final);
 }
@@ -315,8 +314,7 @@ function simulateAll(a: VoiceSource, plain: { sound: Sound; record: SoundRecord 
 			for (const row of clip.rows) {
 				if (row.muted) continue;
 				const rowLoop = row.length ? row.length * spt : loop;
-				for (let off = 0; off < loop; off += rowLoop)
-					for (const [pos, len] of row.notes) if (pos * spt + off < loop) notes.push([pos * spt + off, len * spt]);
+				for (let off = 0; off < loop; off += rowLoop) for (const [pos, len] of row.notes) if (pos * spt + off < loop) notes.push([pos * spt + off, len * spt]);
 			}
 			const { avg, peak } = simulate(notes, loop, model);
 			addTo(clip.section, index, sound.name, avg, peak);

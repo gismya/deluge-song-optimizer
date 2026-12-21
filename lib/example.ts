@@ -30,8 +30,7 @@ const sine = (n: number, freq: number, rate: number, amp: number, ch = 1): Frame
 // noteDataWithLift: per note position and length (8 hex digits each, in ticks), velocity, lift, probability (20 = always)
 const hex = (n: number, w = 8): string => n.toString(16).toUpperCase().padStart(w, "0");
 const notes = (list: readonly Note[]): string => `0x${list.map(([pos, len]) => `${hex(pos)}${hex(len)}404014`).join("")}`;
-const steps = (every: number, len: number, from = 0, bar = 384): Note[] =>
-	Array.from({ length: Math.ceil((bar - from) / every) }, (_, i): Note => [from + i * every, len]);
+const steps = (every: number, len: number, from = 0, bar = 384): Note[] => Array.from({ length: Math.ceil((bar - from) / every) }, (_, i): Note => [from + i * every, len]);
 
 const kitRow = (name: string, file: string, extra = "", params = ""): string => `				<sound name="${name}" polyphonic="auto">
 					<osc1 type="sample" fileName="${file}"${extra}>
@@ -104,29 +103,28 @@ export function exampleSong(): string {
 					</defaultParams>
 				</sound>
 ${kitRow(
-		"CLAP",
-		"SAMPLES/DEMO/Perc/Clap.wav",
-		"",
-		`					<defaultParams lpfFrequency="0x7FFFFFFF" hpfFrequency="0x80000000">
+	"CLAP",
+	"SAMPLES/DEMO/Perc/Clap.wav",
+	"",
+	`					<defaultParams lpfFrequency="0x7FFFFFFF" hpfFrequency="0x80000000">
 						<patchCables>
 							<patchCable source="velocity" destination="lpfFrequency" amount="0x20000000" />
 						</patchCables>
 					</defaultParams>
 `,
-	)}${kitRow(
-		"KICK",
-		"SAMPLES/DEMO/Kick left.wav",
-		"",
-		`					<defaultParams lpfFrequency="0x7FFFFFFF">
+)}${kitRow(
+	"KICK",
+	"SAMPLES/DEMO/Kick left.wav",
+	"",
+	`					<defaultParams lpfFrequency="0x7FFFFFFF">
 						<patchCables>
 							<patchCable source="y" destination="lpfFrequency" amount="0x19999990" />
 						</patchCables>
 					</defaultParams>
 `,
-	)}${kitRow("SNARE", "SAMPLES/DEMO/Snare.wav")}${Array.from(
-		{ length: rows - 5 },
-		(_, i) => kitRow(`VOX_HOOK_D${i ? i + 1 : ""}`, "SAMPLES/DEMO/Hat float.wav", ' timeStretchEnable="1"'),
-	).join("")}${kitRow("GONE", "SAMPLES/DEMO/Missing.wav")}			</soundSources>
+)}${kitRow("SNARE", "SAMPLES/DEMO/Snare.wav")}${Array.from({ length: rows - 5 }, (_, i) => kitRow(`VOX_HOOK_D${i ? i + 1 : ""}`, "SAMPLES/DEMO/Hat float.wav", ' timeStretchEnable="1"')).join(
+	"",
+)}${kitRow("GONE", "SAMPLES/DEMO/Missing.wav")}			</soundSources>
 		</kit>
 		<audioTrack name="LOOP" />
 	</instruments>
@@ -135,17 +133,18 @@ ${kitRow(
 			<noteRows>
 ${kitNotes
 	.map(
-		(n, i) => `				<noteRow drumIndex="${i}" noteDataWithLift="${notes(n)}">${
-			i === 1
-				? `
+		(n, i) =>
+			`				<noteRow drumIndex="${i}" noteDataWithLift="${notes(n)}">${
+				i === 1
+					? `
 					<soundParams>
 						<patchCables>
 							<patchCable source="envelope2" destination="pitch" amount="0x20000000" />
 						</patchCables>
 					</soundParams>
 				`
-				: ""
-		}</noteRow>`,
+					: ""
+			}</noteRow>`,
 	)
 	.join("\n")}
 			</noteRows>
@@ -153,7 +152,13 @@ ${kitNotes
 		<instrumentClip instrumentPresetName="PAD & CO" length="768">
 			<noteRows>
 ${[48, 52, 55, 59]
-	.map((y, i) => `				<noteRow y="${y}" noteDataWithLift="${notes([[i * 24, 360], [384 + i * 24, 360]])}" />`)
+	.map(
+		(y, i) =>
+			`				<noteRow y="${y}" noteDataWithLift="${notes([
+				[i * 24, 360],
+				[384 + i * 24, 360],
+			])}" />`,
+	)
 	.join("\n")}
 			</noteRows>
 		</instrumentClip>
