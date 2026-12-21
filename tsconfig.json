@@ -5,5 +5,5 @@
 		"noEmit": true,
 		"types": ["node"]
 	},
-	"include": ["lib/**/*.ts", "app.ts", "help.ts", "test/**/*.ts", "tools/**/*.ts"]
+	"include": ["lib/**/*.ts", "app.ts", "page/**/*.ts", "help.ts", "test/**/*.ts", "tools/**/*.ts"]
 }

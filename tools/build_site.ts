@@ -1,5 +1,5 @@
-// Builds the site into a folder of static files: tsc compiles the page (app.ts, help.ts and the lib/ modules they
-// import), then the files the page loads as they are are copied next to them.
+// Builds the site into a folder of static files: tsc compiles the page (app.ts and page/, help.ts and the lib/ modules
+// they import), then the files the page loads as they are are copied next to them.
 //
 //   node tools/build_site.ts         dist/: what's deployed (npx wrangler deploy serves it)
 //   node tools/build_site.ts --dev   dist-dev/: the same plus the fake Deluge behind ?fake-deluge= (docs/development.md)

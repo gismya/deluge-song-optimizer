@@ -16,9 +16,9 @@ Open <http://localhost:8000/>. Build again after a change. Node runs the `.ts` f
   without the DOM or Node (`tsconfig.lib.json`): `lib-env.d.ts` declares the few APIs `lib/` uses that the browser and
   Node both have (timers, `TextEncoder`, the zip inflater's streams), so "`lib/` has no DOM" is checked.
 - `npm test`: the tests (`node --test`).
-- `npm run build`: `tools/build_site.ts` empties `dist/`, compiles `app.ts`, `help.ts` and the `lib/` modules they
-  import (`tsconfig.build.json`, no Node types), and copies `index.html`, `help.html`, `style.css` and `_headers` next to
-  them. A new file the pages load as it is goes in its `STATIC` list.
+- `npm run build`: `tools/build_site.ts` empties `dist/`, compiles `app.ts`, `page/`, `help.ts` and the `lib/`
+  modules they import (`tsconfig.build.json`, no Node types), and copies `index.html`, `help.html`, `style.css` and
+  `_headers` next to them. A new file the pages load as it is goes in its `STATIC` list.
 - `npm run build:dev`: the same into `dist-dev/`, plus the fake Deluge (below).
 
 Relative imports name the `.ts` file (`./lib/zip.ts`); tsc rewrites them to `.js` for the browser. Only erasable syntax
@@ -35,6 +35,38 @@ elsewhere the code destructures, iterates with `entries()`, uses `.at()` or chec
 
 "Try an example song" opens `DEMO`, a made-up song with generated samples, built in the browser (`lib/example.ts`).
 It trips every check except "Many sounds" and "Other songs use these samples too".
+
+## The page
+
+`index.html` loads `app.js`. `app.ts` is only the entry: it puts the fake Deluge in when the URL asks for it (below),
+then loads `page/main.ts`. It loads it with `await import()`, so no listener goes on before the fake is in (a module
+waits for its imports, but not for a sibling's top-level await). The page is in `page/`, and each file says at the top
+what it owns:
+
+- `dom.ts`: the elements by id (`$` and `PageElements`; `test/page.test.ts` checks the map against `index.html`),
+  `h()` to make elements, and the status line, the progress bars, `goTo()` and `messageOf()`.
+- `transfer.ts`: how fast a transfer runs and the "1.2 of 4.5 MB, 190 KB/s, about 17 s left" line.
+- `state.ts`: all of the page's state, in one object, `state`: what's open, the session, the Deluge, what step 3 has
+  made, the reserved song names, busy, and the rest. No other file keeps state. Also what follows from it: `opened()`,
+  `checked()`, `currentResult()`, `words()` (the texts from `lib/verdict.ts`), `replaceChoice()` and `reset()`.
+- `samples.ts`, `advice.ts`: step 2's sample table and numbers, and the settings cards with their voice counts and
+  "Check it on the Deluge".
+- `apply.ts`: step 3 as it shows (`renderApply`, the replace options), `setBusy`, and `optimize()`, the build with
+  progress that the zip and the write both use.
+- `report.ts`: step 2: `renderReport`, the verdict, the fix boxes, the problems, "Check the other songs", and
+  `choiceChanged()`, which redraws what a change of fixes moves.
+- `check.ts`: `checkSong()` with its race guard (`state.checkRun`), and the song picker.
+- `open.ts`: step 1: zip, folder, drop and the example song, `loadPackage()`, and the bar that shows what's open.
+- `usb.ts`: connecting over Web MIDI: the ports, the port picker and the MIDI clock watch.
+- `download.ts`: the zip in step 3.
+- `write.ts`: the USB write sequence, all of it (confirm, write, refresh the listing, record the name and the result,
+  the error message). It's kept in one file so it can move into `lib/` (issue #1).
+- `main.ts`: loads the parts (each adds its own listeners when it loads) and adds the few listeners no part owns.
+
+The imports go one way: `dom` and `transfer` at the bottom, then `state`, then `samples`, `advice` and `apply`, then
+`report`, then `check` (which `open` imports, which `usb` imports), `download` and `write`, and `main` at the top. No
+file imports one above it. `test/page.test.ts` fails on an import cycle, type imports included, and on a `lib/` file
+that imports the page.
 
 ## The test URL: `?fake-deluge=<zip>`
 
@@ -126,8 +158,8 @@ trip a new rule.
 `lib/report.ts` turns the findings, the sound records and the ticked fixes into the advice cards the page shows:
 `adviceGroups(findings, records, selected, rules)` gives one group per check in table order, each case with the ticked
 fix that takes care of it (`solvedByFix`, its title) or null and whether a stereo file it plays still has no ticked
-`mono` fix, the solved groups last, and how many findings it left out because their sound doesn't play. `app.ts` only
-renders it.
+`mono` fix, the solved groups last, and how many findings it left out because their sound doesn't play.
+`page/advice.ts` only renders it.
 
 `lib/verdict.ts` words what the page tells the musician about the choice: `pageText(state)` takes the session's
 summary, fixes, replace choice and effects and next song name, whether the package is the card, and what step 3 has
@@ -137,13 +169,13 @@ gives the verdict (headline, bullets with their tone, the button), the fixes' an
 warnings and "Still to sort out". `fileSizeText` is a fix box's size line. It owns what the words claim: a file is
 lighter when it comes out smaller (a sample raised to 44.1 kHz grows: it's "easier for the Deluge to play"), a size
 that changes by `SAME_SIZE` (5%) or less is "about the same" for a file and not worth a bullet for the total, and
-`AUDIO_RAM` is the sample memory. `test/verdict.test.ts` is a table per text; `app.ts` only makes the elements.
+`AUDIO_RAM` is the sample memory. `test/verdict.test.ts` is a table per text; the page only makes the elements.
 `lib/words.ts` has the wording helpers both use (`size`, `plural`, `joinAnd`, `songTitle`).
 
 ## The check session
 
 `lib/session.ts` holds one checked song: `checkSession(pkg, analysis, {reserved, rules})` runs the rules and owns the
-choice of fixes, and everything that follows from that choice comes from it. `app.ts` keeps no copy of these rules: it
+choice of fixes, and everything that follows from that choice comes from it. The page keeps no copy of these rules: it
 renders from the session and hands it each change.
 
 - The choice: `isTicked(id)`, `tick(id, on)`, the replace options (`replace`, `setReplace`). The boxes start as the
@@ -169,7 +201,7 @@ The planner exports the decisions the session needs, and uses them itself: `newS
 converted to), `convertedSize` (the size it's written at) and `replacesOriginal` (a WAV keeps its name with "Replace the
 original samples"; an AIFF doesn't). `reserved` is the page's: the song names it zipped or wrote over USB, for the
 whole card, so the session reads the live set. The USB write sequence (write, refresh the listing, record the name, a
-stale result) stays in `app.ts`.
+stale result) stays in the page, in `page/write.ts` alone (it is to move into `lib/`: issue #1).
 
 `analyze` sets `analysis.onCard` (the package is the card, over USB), which "Missing sample" words its message by.
 Nothing else adds to an analysis once it's made.

@@ -1,4 +1,4 @@
-// How the page words numbers, lists and paths: shared by the page (app.ts) and the texts it shows (verdict.ts).
+// How the page words numbers, lists and paths: shared by the page (page/) and the texts it shows (verdict.ts).
 
 /** A size in plain decimal units, as a musician's file browser shows it: "820 KB", "4.27 MB", "12.5 MB", "1.2 GB". */
 export const size = (n: number): string =>

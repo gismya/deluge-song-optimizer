@@ -1,6 +1,6 @@
 // What the page tells the musician about the checked song and their choice of fixes, worked out from plain numbers:
 // the verdict at the top of the report (headline, bullets, button), the intro lines of the fixes and the settings, step
-// 3's note, the replace options' warnings and "Still to sort out". The page (app.ts) only turns these into elements.
+// 3's note, the replace options' warnings and "Still to sort out". The page (page/) only turns these into elements.
 //
 // pageText(state) -> PageText. state: the session's summary, fixes, replace choice and effects and next song name,
 //   whether the package is the card (over USB), and what step 3 has made (state the page keeps: the zip, the writes,

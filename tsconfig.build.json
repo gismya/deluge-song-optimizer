@@ -8,5 +8,5 @@
 		// half-built dist/
 		"noEmitOnError": true
 	},
-	"include": ["app.ts", "help.ts"]
+	"include": ["app.ts", "page/**/*.ts", "help.ts"]
 }

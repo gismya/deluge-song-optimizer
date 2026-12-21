@@ -6,5 +6,5 @@
 		"outDir": "dist-dev",
 		"noEmitOnError": true
 	},
-	"include": ["app.ts", "help.ts", "tools/fake_midi.ts"]
+	"include": ["app.ts", "page/**/*.ts", "help.ts", "tools/fake_midi.ts"]
 }

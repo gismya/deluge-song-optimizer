@@ -1,6 +1,6 @@
 // What lib/ uses beyond the language (es2024): APIs the browser and Node both have, declared as far as lib/ uses them.
 // tsconfig.lib.json type-checks lib/ with these and nothing else, so lib/ can't use the DOM (or Node) without the type
-// check saying so; the page (app.ts, help.ts) is where the DOM is. Only that check sees this file.
+// check saying so; the page (app.ts, page/, help.ts) is where the DOM is. Only that check sees this file.
 
 declare function setTimeout(handler: (...args: never[]) => unknown, ms?: number): unknown;
 declare function clearTimeout(id: unknown): void;
