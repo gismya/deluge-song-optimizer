@@ -12,8 +12,8 @@ jobs:
         # runs the .ts tests and tools as they are (type stripping, on by default from 22.18; package.json engines)
         node-version: ["22.x", "24.x"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
