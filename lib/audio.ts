@@ -1,9 +1,11 @@
 // WAV / AIFF parsing, decoding to float, and plain-PCM WAV writing.
 // The load rules mirror src/deluge/storage/audio/audio_file.cpp and audio_file_manager.cpp (cited per rule).
 
-const FOURCC = (v, o) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+import type { AudioInfo, LoadProblem, LoadProblemCode, Smpl } from "./types.ts";
 
-function ext80ToNumber(v, o) {
+const FOURCC = (v: DataView, o: number): string => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+
+function ext80ToNumber(v: DataView, o: number): number {
 	const exp = v.getUint16(o, false) & 0x7fff;
 	const hi = v.getUint32(o + 2, false);
 	const lo = v.getUint32(o + 6, false);
@@ -18,8 +20,8 @@ function ext80ToNumber(v, o) {
  * Returns {container, formatTag, extensible, float, channels, rate, bits, frames, dataOffset, dataBytes,
  *          chunks: [{id, offset, size}], dataLast, smpl, inst, clm, commSize, size}
  */
-export function parseAudio(bytes, fileSize = bytes.length) {
-	const info = {
+export function parseAudio(bytes: Uint8Array, fileSize = bytes.length): AudioInfo {
+	const info: AudioInfo = {
 		size: fileSize,
 		container: null,
 		formatTag: null,
@@ -72,7 +74,7 @@ export function parseAudio(bytes, fileSize = bytes.length) {
 	return info;
 }
 
-function parseChunk(info, v, bytes, id, o, size) {
+function parseChunk(info: AudioInfo, v: DataView, bytes: Uint8Array, id: string, o: number, size: number): void {
 	if (info.container === "wav") {
 		if (id === "fmt " && size >= 16) {
 			info.formatTag = v.getUint16(o, true);
@@ -89,7 +91,7 @@ function parseChunk(info, v, bytes, id, o, size) {
 			info.dataBytes = v.getUint32(o - 4, true);
 		} else if (id === "smpl" && size >= 36) {
 			const n = v.getUint32(o + 28, true);
-			const loops = [];
+			const loops: Smpl["loops"] = [];
 			for (let i = 0; i < n && o + 36 + 24 * i + 24 <= o + size; i++) {
 				loops.push({ start: v.getUint32(o + 36 + 24 * i + 8, true), end: v.getUint32(o + 36 + 24 * i + 12, true) });
 			}
@@ -121,15 +123,15 @@ function parseChunk(info, v, bytes, id, o, size) {
 }
 
 /** The chunk ids in file order. */
-export const chunkOrder = (info) => info.chunks.map((c) => c.id);
+export const chunkOrder = (info: AudioInfo): string[] => info.chunks.map((c) => c.id);
 
 /**
  * Why the Deluge won't load this file, as [{code, message}]. Empty = it loads.
  * Each rule cites the firmware check it mirrors.
  */
-export function loadProblems(info) {
-	const out = [];
-	const add = (code, message) => out.push({ code, message });
+export function loadProblems(info: AudioInfo): LoadProblem[] {
+	const out: LoadProblem[] = [];
+	const add = (code: LoadProblemCode, message: string) => out.push({ code, message });
 	if (info.size === 0) return [{ code: "empty", message: "The file is empty (audio_file_manager.cpp rejects 0-byte files)." }];
 	if (info.size > 1024 ** 3) add("tooBig", "Over 1 GiB (kMaxFileSize).");
 	if (info.container === "aifc")
@@ -155,7 +157,7 @@ export function loadProblems(info) {
 }
 
 /** Decode to one Float32Array per channel, integers scaled to [-1, 1). */
-export function decodeAudio(bytes, info) {
+export function decodeAudio(bytes: Uint8Array, info: AudioInfo): Float32Array<ArrayBuffer>[] {
 	const { channels, frames } = info;
 	const bps = Math.ceil(info.bits / 8);
 	const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -165,7 +167,7 @@ export function decodeAudio(bytes, info) {
 	const signed8 = info.container !== "wav";
 	for (let i = 0; i < frames; i++) {
 		for (let c = 0; c < channels; c++, p += bps) {
-			let s;
+			let s: number;
 			if (info.float) s = info.bits === 64 ? v.getFloat64(p, le) : v.getFloat32(p, le);
 			else if (bps === 1) s = signed8 ? v.getInt8(p) / 128 : (v.getUint8(p) - 128) / 128;
 			else if (bps === 2) s = v.getInt16(p, le) / 32768;
@@ -183,7 +185,7 @@ export function decodeAudio(bytes, info) {
 }
 
 // xorshift32, seeded, so dithered output is reproducible.
-function rng(seed) {
+function rng(seed: number): () => number {
 	let x = seed >>> 0 || 0x9e3779b9;
 	return () => {
 		x ^= x << 13;
@@ -200,13 +202,29 @@ function rng(seed) {
  * channels: Float32Array[] (1 or 2), bits: 16 or 24. smpl: {raw, loops} (loops written into raw), inst: raw bytes.
  * dither: TPDF at 1 LSB before rounding (use when reducing bit depth).
  */
-export function encodeWav({ channels, rate, bits, smpl = null, inst = null, dither = false, seed = 1 }) {
+export function encodeWav({
+	channels,
+	rate,
+	bits,
+	smpl = null,
+	inst = null,
+	dither = false,
+	seed = 1,
+}: {
+	channels: Float32Array[];
+	rate: number;
+	bits: number;
+	smpl?: Pick<Smpl, "raw"> & Partial<Pick<Smpl, "loops">> | null;
+	inst?: Uint8Array | null;
+	dither?: boolean;
+	seed?: number;
+}): Uint8Array<ArrayBuffer> {
 	if (channels.length < 1 || channels.length > 2) throw new Error("1 or 2 channels only");
 	if (bits !== 16 && bits !== 24) throw new Error("16 or 24 bits only");
 	const nch = channels.length,
 		bps = bits / 8,
 		frames = channels[0].length;
-	const chunks = [];
+	const chunks: [string, Uint8Array][] = [];
 	const fmt = new Uint8Array(16);
 	const fv = new DataView(fmt.buffer);
 	fv.setUint16(0, 1, true);
@@ -258,7 +276,7 @@ export function encodeWav({ channels, rate, bits, smpl = null, inst = null, dith
 	const total = 12 + chunks.reduce((n, [, b]) => n + 8 + b.length + (b.length & 1), 0);
 	const out = new Uint8Array(total);
 	const ov = new DataView(out.buffer);
-	const put = (s, o) => [...s].forEach((ch, i) => (out[o + i] = ch.charCodeAt(0)));
+	const put = (s: string, o: number) => [...s].forEach((ch, i) => (out[o + i] = ch.charCodeAt(0)));
 	put("RIFF", 0);
 	ov.setUint32(4, total - 8, true);
 	put("WAVE", 8);

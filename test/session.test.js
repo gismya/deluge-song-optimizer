@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { packageFromFiles } from "../lib/package.js";
-import { analyze, otherSongUsers } from "../lib/analyze.js";
-import { exampleFiles } from "../lib/example.js";
-import { checkSession } from "../lib/session.js";
+import { packageFromFiles } from "../lib/package.ts";
+import { analyze, otherSongUsers } from "../lib/analyze.ts";
+import { exampleFiles } from "../lib/example.ts";
+import { checkSession } from "../lib/session.ts";
 import { makeWav, chunk, smplBody, stereoNoise, fromLatin1 } from "./helpers.js";
 
 const mem = (files) =>

@@ -1,7 +1,8 @@
 // Zip read (stored + deflate, data descriptors) and write (stored, CRC32). No zip64.
 // Reading inflates with the built-in DecompressionStream, which browsers and Node both have.
 
-import { cp437ToUnicode } from "./cp437.js";
+import { cp437ToUnicode } from "./cp437.ts";
+import type { FileSource } from "./types.ts";
 
 const CRC_TABLE = (() => {
 	const t = new Uint32Array(256);
@@ -13,18 +14,18 @@ const CRC_TABLE = (() => {
 	return t;
 })();
 
-export function crc32(bytes, crc = 0) {
+export function crc32(bytes: Uint8Array, crc = 0): number {
 	let c = (crc ^ 0xffffffff) >>> 0;
 	for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
 	return (c ^ 0xffffffff) >>> 0;
 }
 
-async function inflateRaw(bytes) {
+async function inflateRaw(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
 	const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
 	return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-function latin1(bytes) {
+function latin1(bytes: Uint8Array): string {
 	let s = "";
 	for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
 	return s;
@@ -34,7 +35,7 @@ function latin1(bytes) {
  * Parse a zip's central directory. Returns [{name, size, read: async () => Uint8Array}], directories skipped.
  * Entry data is inflated only when read() is called.
  */
-export function readZip(bytes) {
+export function readZip(bytes: Uint8Array<ArrayBuffer>): FileSource[] {
 	const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	let eocd = -1;
 	for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i--) {
@@ -47,7 +48,7 @@ export function readZip(bytes) {
 	const count = v.getUint16(eocd + 10, true);
 	let p = v.getUint32(eocd + 16, true);
 	if (count === 0xffff || p === 0xffffffff) throw new Error("zip64 archives aren't supported.");
-	const entries = [];
+	const entries: FileSource[] = [];
 	for (let n = 0; n < count; n++) {
 		if (v.getUint32(p, true) !== 0x02014b50) throw new Error("This zip's directory is damaged.");
 		const flags = v.getUint16(p + 8, true);
@@ -82,10 +83,10 @@ export function readZip(bytes) {
 }
 
 /** Write a zip of stored (uncompressed) entries. Names are written as UTF-8 (flag bit 11). */
-export function writeZip(entries) {
+export function writeZip(entries: readonly { name: string; data: Uint8Array }[]): Uint8Array<ArrayBuffer> {
 	const enc = new TextEncoder();
-	const parts = [];
-	const central = [];
+	const parts: Uint8Array[] = [];
+	const central: Uint8Array[] = [];
 	let offset = 0;
 	const dosTime = 0,
 		dosDate = (2026 - 1980) << 9 | (1 << 5) | 1;

@@ -6,7 +6,7 @@
 // Not published: .assetsignore keeps tools/ and test/ off the site, so the flag does nothing there.
 
 import { FakeDeluge } from "../test/fake_deluge.js";
-import { readZip } from "../lib/zip.js";
+import { readZip } from "../lib/zip.ts";
 
 const BYTES_PER_SECOND = 130_000;
 

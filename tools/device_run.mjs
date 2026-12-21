@@ -13,12 +13,12 @@
 import net from "node:net";
 import dgram from "node:dgram";
 import { writeFileSync, appendFileSync } from "node:fs";
-import { SysexFs, SysexFramer, DIN_OPTIONS } from "../lib/sysexfs.js";
-import { packageFromDevice } from "../lib/package.js";
-import { analyze, otherSongUsers } from "../lib/analyze.js";
-import { runRules } from "../lib/rules.js";
-import { buildOptimized } from "../lib/planner.js";
-import { writePlan, writeToDevice } from "../lib/writeback.js";
+import { SysexFs, SysexFramer, DIN_OPTIONS } from "../lib/sysexfs.ts";
+import { packageFromDevice } from "../lib/package.ts";
+import { analyze, otherSongUsers } from "../lib/analyze.ts";
+import { runRules } from "../lib/rules.ts";
+import { buildOptimized } from "../lib/planner.ts";
+import { writePlan, writeToDevice } from "../lib/writeback.ts";
 import { buildTestPackage } from "./make_test_package.js";
 
 const args = process.argv.slice(2);

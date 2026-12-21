@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runRules, RULES } from "../lib/rules.js";
+import { runRules, RULES } from "../lib/rules.ts";
 
 // An analysis with only the fields the advice rules read.
 const sound = (name, more = {}) => ({

@@ -4,8 +4,8 @@
 //   node tools/make_test_package.js OUT.zip [--small]
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { writeZip } from "../lib/zip.js";
-import { exampleFiles } from "../lib/example.js";
+import { writeZip } from "../lib/zip.ts";
+import { exampleFiles } from "../lib/example.ts";
 import { makeWav, chunk, smplBody, stereoNoise, Rng } from "../test/helpers.js";
 
 const D = "SAMPLES/MONOTEST";

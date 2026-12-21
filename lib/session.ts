@@ -11,68 +11,87 @@
 //     reformats a file comes with any other ticked fix on that file, since the converter always writes a standard WAV:
 //     it's ticked and can't be unticked (isImplied) while that fix is.
 //   replace {replaceSong, replaceSamples}, setReplace(...): the experimental replace options, off to begin with.
-//   setOtherUsers(map): which other songs use the files (analyze.js otherSongUsers), once read. The rules run again with
+//   setOtherUsers(map): which other songs use the files (analyze.ts otherSongUsers), once read. The rules run again with
 //     it ("Other songs use these samples too"); the choice stays.
 // What follows from it:
 //   key(): a string that changes exactly when the choice does (fixes and replace options), to tell whether a result was
 //     made with the current choice.
 //   summary(): worked out once per choice: {ticked, restored, lighter, changesSound, before, after, left, advice}.
-//   sizeOf(path): how big a sample comes out (planner.js convertedSize), its size now when nothing converts it.
-//   songName(): the path the next optimized song gets (planner.js newSongName).
+//   sizeOf(path): how big a sample comes out (planner.ts convertedSize), its size now when nothing converts it.
+//   songName(): the path the next optimized song gets (planner.ts newSongName).
 //   replaceEffects(): what the replace options would do: {samples, resampled, soundChanged, otherSongs}.
 //   build(opts): buildOptimized with this choice; opts adds includeUnchanged, onProgress and the like.
 
-import { runRules } from "./rules.js";
-import { soundRecords } from "./load.js";
-import { adviceGroups } from "./report.js";
-import { buildOptimized, fileOps, opFor, convertedSize, outputFormat, newSongName, replacesOriginal } from "./planner.js";
+import { runRules } from "./rules.ts";
+import { soundRecords } from "./load.ts";
+import { adviceGroups } from "./report.ts";
+import { buildOptimized, fileOps, opFor, convertedSize, outputFormat, newSongName, replacesOriginal } from "./planner.ts";
+import type {
+	Analysis,
+	AnalysisFile,
+	CheckSession,
+	FileOp,
+	Finding,
+	FixFinding,
+	OtherUsers,
+	Package,
+	ReplaceEffects,
+	ReplaceOptions,
+	SessionSummary,
+} from "./types.ts";
 
-export function checkSession(pkg, analysis, { reserved = new Set() } = {}) {
-	let otherUsers = null;
+export function checkSession(pkg: Package, analysis: Analysis, { reserved = new Set() }: { reserved?: ReadonlySet<string> } = {}): CheckSession {
+	const fixesOf = (all: Finding[]) => all.filter((f): f is FixFinding => f.kind === "fix");
+	let otherUsers: OtherUsers | null = null;
 	let findings = runRules(analysis);
-	let fixes = findings.filter((f) => f.kind === "fix");
+	let fixes = fixesOf(findings);
 	let selected = new Set(fixes.filter((f) => f.defaultOn).map((f) => f.id));
-	let replace = { replaceSong: false, replaceSamples: false };
-	let cache = null; // what follows from the current choice, worked out on first use
+	let replace: ReplaceOptions = { replaceSong: false, replaceSamples: false };
+	// what follows from the current choice, worked out on first use
+	let cache: { ops: Map<string, FileOp>; sizeOf: (f: AnalysisFile) => number; summary: SessionSummary } | null = null;
 
-	const isImplied = (f) => f.rule === "F-format" && fixes.some((x) => x.file === f.file && x.rule !== "F-format" && selected.has(x.id));
+	const isImplied = (f: Finding) => f.rule === "F-format" && fixes.some((x) => x.file === f.file && x.rule !== "F-format" && selected.has(x.id));
 	const changed = () => {
 		for (const f of fixes) if (isImplied(f)) selected.add(f.id);
 		cache = null;
 	};
 	changed();
 
-	const derived = () => {
+	const derived = (): NonNullable<typeof cache> => {
 		if (cache) return cache;
 		const ops = fileOps(findings, selected);
-		const sizeOf = (f) => {
+		const sizeOf = (f: AnalysisFile) => {
 			const op = opFor(ops, f);
 			return op ? convertedSize(f.info, op) : f.size;
 		};
 		const ticked = fixes.filter((f) => selected.has(f.id));
 		const restored = new Set(ticked.filter((f) => f.restores).map((f) => f.file));
 		const errors = findings.filter((f) => f.kind === "error");
-		const restoreFor = (file) => fixes.find((f) => f.restores && f.file === file);
+		const restoreFor = (file: string | undefined) => fixes.find((f) => f.restores && f.file === file);
 		const files = [...analysis.files.values()];
-		cache = {
+		const worked = {
 			ops,
 			sizeOf,
 			summary: {
 				ticked,
 				restored: [...restored],
 				lighter: [...new Set(ticked.filter((f) => !f.restores && !restored.has(f.file)).map((f) => f.file))],
-				changesSound: [...new Set(ticked.filter((f) => f.changesSound).map((f) => f.changesSound))],
+				changesSound: [...new Set(ticked.flatMap((f) => (f.changesSound ? [f.changesSound] : [])))],
 				before: files.reduce((n, f) => n + f.size, 0),
 				after: files.reduce((n, f) => n + sizeOf(f), 0),
 				left: {
 					missing: errors.filter((f) => f.rule === "E-missing").length,
 					stuck: errors.filter((f) => f.rule === "E-unloadable" && !restoreFor(f.file)).length,
-					unticked: errors.filter((f) => f.rule === "E-unloadable" && restoreFor(f.file) && !selected.has(restoreFor(f.file).id)).length,
+					unticked: errors.filter((f) => {
+						const fix = restoreFor(f.file);
+						return f.rule === "E-unloadable" && fix && !selected.has(fix.id);
+					}).length,
 				},
 				advice: adviceGroups(findings, soundRecords(analysis), selected),
 			},
 		};
-		return cache;
+		cache = worked;
+		return worked;
 	};
 
 	return {
@@ -92,23 +111,23 @@ export function checkSession(pkg, analysis, { reserved = new Set() } = {}) {
 			return { ...replace };
 		},
 
-		isTicked: (id) => selected.has(id),
+		isTicked: (id: string) => selected.has(id),
 		isImplied,
-		tick(id, on) {
+		tick(id: string, on: boolean) {
 			const f = fixes.find((x) => x.id === id);
 			if (!f || (!on && isImplied(f))) return;
 			if (on) selected.add(id);
 			else selected.delete(id);
 			changed();
 		},
-		setReplace({ replaceSong = replace.replaceSong, replaceSamples = replace.replaceSamples } = {}) {
+		setReplace({ replaceSong = replace.replaceSong, replaceSamples = replace.replaceSamples }: Partial<ReplaceOptions> = {}) {
 			replace = { replaceSong: !!replaceSong, replaceSamples: !!replaceSamples };
 			cache = null;
 		},
-		setOtherUsers(map) {
+		setOtherUsers(map: OtherUsers) {
 			otherUsers = map;
 			findings = runRules(analysis, { otherUsers });
-			fixes = findings.filter((f) => f.kind === "fix");
+			fixes = fixesOf(findings);
 			selected = new Set([...selected].filter((id) => fixes.some((f) => f.id === id)));
 			changed();
 		},
@@ -118,10 +137,10 @@ export function checkSession(pkg, analysis, { reserved = new Set() } = {}) {
 		 * ticked: the ticked fix findings, implied ones included. restored: the files they make play. lighter: the other
 		 * files they convert. changesSound: how they change the sound, once each. before, after: the samples' total size
 		 * now and once converted. left: what's still wrong once they're applied, {missing, stuck (can't play and no fix
-		 * makes it), unticked (can't play unless its fix is ticked)}. advice: lib/report.js adviceGroups.
+		 * makes it), unticked (can't play unless its fix is ticked)}. advice: lib/report.ts adviceGroups.
 		 */
 		summary: () => derived().summary,
-		sizeOf(path) {
+		sizeOf(path: string) {
 			const f = analysis.files.get(path);
 			return f ? derived().sizeOf(f) : 0;
 		},
@@ -132,8 +151,8 @@ export function checkSession(pkg, analysis, { reserved = new Set() } = {}) {
 		 * them, or null until setOtherUsers.
 		 */
 		replaceEffects() {
-			const out = { samples: [], resampled: [], soundChanged: [], otherSongs: otherUsers && [] };
-			const others = new Set();
+			const out: ReplaceEffects = { samples: [], resampled: [], soundChanged: [], otherSongs: otherUsers && [] };
+			const others = new Set<string>();
 			const { ops } = derived();
 			// in the order of the ticked fixes, as the page always listed them
 			for (const path of ops.keys()) {

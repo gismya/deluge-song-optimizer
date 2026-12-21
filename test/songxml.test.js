@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseXml, field, scanSong, spliceText, paramValues } from "../lib/songxml.js";
+import { parseXml, field, scanSong, spliceText, paramValues } from "../lib/songxml.ts";
 import { latin1 } from "./helpers.js";
 
 const kitSong = latin1(readFileSync(new URL("./fixtures/kit_song.XML", import.meta.url)));

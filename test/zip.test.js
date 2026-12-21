@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readZip, writeZip, crc32 } from "../lib/zip.js";
+import { readZip, writeZip, crc32 } from "../lib/zip.ts";
 import { makeZipDeflate } from "./helpers.js";
 
 const enc = (s) => new TextEncoder().encode(s);

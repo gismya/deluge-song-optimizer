@@ -4,7 +4,7 @@ const ZEROS = 32; // zero crossings each side of the kernel centre
 const STEPS = 512; // table entries per zero crossing (linearly interpolated)
 const BETA = 9; // Kaiser beta: about -90 dB stopband
 
-function besselI0(x) {
+function besselI0(x: number): number {
 	let sum = 1,
 		term = 1;
 	for (let k = 1; k < 50; k++) {
@@ -15,29 +15,30 @@ function besselI0(x) {
 	return sum;
 }
 
-let TABLE = null;
-function table() {
+let TABLE: Float64Array | null = null;
+function table(): Float64Array {
 	if (TABLE) return TABLE;
 	const n = ZEROS * STEPS + 2;
-	TABLE = new Float64Array(n);
+	const t0 = new Float64Array(n);
+	TABLE = t0;
 	const i0b = besselI0(BETA);
 	for (let i = 0; i < n; i++) {
 		const x = i / STEPS; // in zero crossings
 		const sinc = x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
 		const t = x / ZEROS;
-		TABLE[i] = t >= 1 ? 0 : (sinc * besselI0(BETA * Math.sqrt(1 - t * t))) / i0b;
+		t0[i] = t >= 1 ? 0 : (sinc * besselI0(BETA * Math.sqrt(1 - t * t))) / i0b;
 	}
-	return TABLE;
+	return t0;
 }
 
 /** The output length for `len` frames: round(len * to / from). The XML position rescale uses the same lengths. */
-export const resampledLength = (len, from, to) => (len > 0 ? Math.max(1, Math.round((len * to) / from)) : 0);
+export const resampledLength = (len: number, from: number, to: number): number => (len > 0 ? Math.max(1, Math.round((len * to) / from)) : 0);
 
 /**
  * Resample one channel from `from` Hz to `to` Hz. Downsampling low-passes at 0.95 x the new Nyquist, so nothing
  * aliases; upsampling keeps the full band.
  */
-export function resample(x, from, to) {
+export function resample(x: Float32Array, from: number, to: number): Float32Array {
 	if (from === to) return Float32Array.from(x);
 	const outLen = resampledLength(x.length, from, to);
 	const y = new Float32Array(outLen);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rescaleZone, rescaleSmplLoops } from "../lib/rescale.js";
+import { rescaleZone, rescaleSmplLoops } from "../lib/rescale.ts";
 
 const OLD = 48000, NEW = 44100;
 

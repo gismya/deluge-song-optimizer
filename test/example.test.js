@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { exampleFiles } from "../lib/example.js";
-import { packageFromFiles } from "../lib/package.js";
-import { analyze } from "../lib/analyze.js";
-import { runRules, RULES } from "../lib/rules.js";
-import { estimateVoices, soundRecords } from "../lib/load.js";
-import { adviceGroups } from "../lib/report.js";
+import { exampleFiles } from "../lib/example.ts";
+import { packageFromFiles } from "../lib/package.ts";
+import { analyze } from "../lib/analyze.ts";
+import { runRules, RULES } from "../lib/rules.ts";
+import { estimateVoices, soundRecords } from "../lib/load.ts";
+import { adviceGroups } from "../lib/report.ts";
 
 async function example() {
 	const pkg = packageFromFiles(exampleFiles().map((f) => ({ name: f.name, size: f.data.length, read: async () => f.data })));
@@ -33,7 +33,7 @@ test("the example song has notes the voice estimate counts", async () => {
 });
 
 test("replacing samples: WAVs keep their names, an AIFF still gets a new .wav name", async () => {
-	const { buildOptimized } = await import("../lib/planner.js");
+	const { buildOptimized } = await import("../lib/planner.ts");
 	const pkg = packageFromFiles(exampleFiles().map((f) => ({ name: f.name, size: f.data.length, read: async () => f.data })));
 	const a = await analyze(pkg, pkg.songs[0]);
 	const findings = runRules(a);

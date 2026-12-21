@@ -9,8 +9,21 @@
 // It can't see live play, the arpeggiator's extra notes, probability or which clips you launch together: sections
 // stand in for that, and a sound with the arpeggiator on is flagged.
 
-import { decodable } from "./analyze.js";
-import { playsNotes } from "./songxml.js";
+import { decodable } from "./analyze.ts";
+import { playsNotes } from "./songxml.ts";
+import type { AnalysisFile, AudioClipInfo, AudioClipVoices, ResolvedRef, SongScan, Note, Section, Sound, SoundRecord, Tail, VoiceEstimate, VoiceModel } from "./types.ts";
+
+/** What the voice estimate reads of an analysis (an Analysis is one). */
+export interface VoiceSource {
+	scan: Pick<SongScan, "samplesPerTick">;
+	refs: readonly ResolvedRef[];
+	files: ReadonlyMap<string, Pick<AnalysisFile, "info">>;
+	sounds: readonly Sound[];
+	audioClips: readonly Pick<AudioClipInfo, "name" | "section">[];
+}
+
+/** What the voice model reads of a sound; a missing field counts as unset. */
+export type SoundVoicing = Partial<Pick<Sound, "env" | "release" | "arp" | "oscTypes" | "loopModes" | "mode" | "polyphonic" | "maxVoices">>;
 
 const SR = 44100;
 const PARAM_MIN = -2147483648;
@@ -24,7 +37,7 @@ const RELEASE_RATE = [
 	1565377, 1460662, 1359888, 1262836, 1169305, 1079105, 992062, 908014, 826807, 748301, 672363, 598870, 527703, 458757,
 ];
 
-function lookupReleaseRate(param) {
+function lookupReleaseRate(param: number): number {
 	const which = (param >> 24) + 32;
 	if (which < 0) return RELEASE_RATE[0];
 	if (which >= 64) return RELEASE_RATE[64];
@@ -37,21 +50,24 @@ function lookupReleaseRate(param) {
  * value each sample (envelope.cpp:81-82, voice.cpp:900). The final value is the neutral value times the rate
  * (functions.cpp:252): release's neutral value is 140 << 9, decay's 70 << 9 (functions.cpp:131-141).
  */
-export function stageSamples(param, neutral) {
+export function stageSamples(param: number | null | undefined, neutral: number): number {
 	// The patcher adds the preset value scaled by the param's range, 2^30 for envelope stages (functions.cpp
 	// getParamRange, patcher.cpp cableToExpParamWithoutRangeAdjustment): a quarter of it reaches the lookup.
 	const patched = Math.trunc(Number(BigInt(param ?? PARAM_MIN) * 1073741824n >> 32n));
 	const final = Math.floor((neutral * lookupReleaseRate(patched)) / 2 ** 32);
 	return 8388608 / Math.max(1, final);
 }
-export const releaseSamples = (param) => stageSamples(param, 140 << 9);
-export const decaySamples = (param) => stageSamples(param, 70 << 9);
+export const releaseSamples = (param: number | null | undefined): number => stageSamples(param, 140 << 9);
+export const decaySamples = (param: number | null | undefined): number => stageSamples(param, 70 << 9);
+
+/** The index of the sound a reference belongs to, or undefined (an audio clip's). */
+const soundOf = (r: ResolvedRef): number | undefined => (r.context.kind === "sound" ? r.context.soundIndex : undefined);
 
 /** A sound's longest sample in samples at 44.1 kHz (start to end marker, or the whole file), or null if none. */
-function sampleLength(a, soundIndex) {
-	let longest = null;
+function sampleLength(a: VoiceSource, soundIndex: number): number | null {
+	let longest: number | null = null;
 	for (const r of a.refs) {
-		if (r.context?.soundIndex !== soundIndex || !r.active || r.wavetable || !r.resolved) continue;
+		if (soundOf(r) !== soundIndex || !r.active || r.wavetable || !r.resolved) continue;
 		const f = a.files.get(r.resolved);
 		if (!f || !decodable(f.info) || !f.info.rate) continue;
 		const start = r.positions.startSamplePos?.value ?? 0;
@@ -65,7 +81,7 @@ function sampleLength(a, soundIndex) {
 
 // How a sound's oscillators play: whether they're all one-shot samples (REPEAT ONCE), which ignore note-offs and play
 // to their end (sound.cpp:1926, voice.cpp:581), and whether any is a waveform, wavetable or FM.
-function oscillators(sound) {
+function oscillators(sound: SoundVoicing): { synthOsc: boolean; modes: number[]; oneShot: boolean } {
 	const types = sound.oscTypes?.length ? sound.oscTypes : ["sample"];
 	const sampleOscs = types.filter((t) => (t || "sample") === "sample");
 	const synthOsc = sound.mode === "fm" || types.some((t) => t && t !== "sample"); // waveforms and wavetables
@@ -84,7 +100,7 @@ function oscillators(sound) {
  * long: enough to pile voices up. A decay of half a second or more; a release knob at the middle or above, unless
  * SUSTAIN 0 and a decay under half a second switch the envelope off first.
  */
-export function tailOf(sound) {
+export function tailOf(sound: SoundVoicing): Tail {
 	const sustainZero = sound.env?.sustain === PARAM_MIN;
 	const decay = decaySamples(sound.env?.decay);
 	if (sustainZero && !sound.arp) return { kind: "decay", long: decay >= 22050 };
@@ -93,14 +109,14 @@ export function tailOf(sound) {
 }
 
 /** How a sound's voices start and end: {duration(noteSamples) -> samples, rule, cap}. */
-export function voiceModel(sound, sampleLen) {
+export function voiceModel(sound: SoundVoicing, sampleLen: number | null): VoiceModel {
 	const release = releaseSamples(sound.env?.release ?? sound.release);
 	const sustainZero = sound.env?.sustain === PARAM_MIN;
 	const decay = decaySamples(sound.env?.decay);
 	const { synthOsc, modes, oneShot } = oscillators(sound);
 	const tail = tailOf(sound);
-	const duration = (note) => {
-		let d;
+	const duration = (note: number): number => {
+		let d: number;
 		if (synthOsc || sampleLen == null) d = note + release;
 		else if (oneShot) d = sampleLen;
 		else if (modes.every((m) => m === 0)) d = Math.min(note + release, sampleLen);
@@ -116,7 +132,7 @@ export function voiceModel(sound, sampleLen) {
 	};
 	const poly = sound.polyphonic === "poly";
 	// Without a release tail, any POLYPHONY but POLY cuts every voice at the next note, as MONO does (sound.cpp:1611-1643).
-	const rule = poly ? "poly" : sound.polyphonic === "mono" || tail.kind !== "release" ? "mono" : sound.polyphonic === "legato" ? "legato" : "auto";
+	const rule: VoiceModel["rule"] = poly ? "poly" : sound.polyphonic === "mono" || tail.kind !== "release" ? "mono" : sound.polyphonic === "legato" ? "legato" : "auto";
 	const cap = poly ? (sound.maxVoices == null ? 8 : sound.maxVoices > 16 ? Infinity : Math.max(1, sound.maxVoices)) : Infinity;
 	return { duration, rule, cap };
 }
@@ -125,15 +141,15 @@ export function voiceModel(sound, sampleLen) {
  * Simulate one clip's voices for one sound. notes: [[start, noteLength]] in samples within one loop of `loop` samples.
  * Runs enough loops for the longest tail to wrap, and measures the last: {avg, peak} voices.
  */
-export function simulate(notes, loop, model) {
+export function simulate(notes: readonly Note[], loop: number, model: VoiceModel): { avg: number; peak: number } {
 	if (!notes.length || !(loop > 0)) return { avg: 0, peak: 0 };
 	const longest = notes.reduce((m, [, len]) => Math.max(m, model.duration(len)), 0); // not a spread: rows can hold many notes
 	const loops = Math.min(64, Math.ceil(longest / loop) + 2);
-	const events = [];
+	const events: Note[] = [];
 	for (let k = 0; k < loops; k++) for (const [s, len] of notes) events.push([s + k * loop, len]);
 	events.sort((x, y) => x[0] - y[0]);
-	const voices = []; // {start, held, end}
-	let active = [];
+	const voices: { start: number; held: number; end: number }[] = [];
+	let active: typeof voices = [];
 	for (const [t, len] of events) {
 		active = active.filter((v) => v.end > t);
 		if (model.rule === "mono") {
@@ -160,7 +176,7 @@ export function simulate(notes, loop, model) {
 	const w0 = (loops - 1) * loop;
 	const w1 = loops * loop;
 	let area = 0;
-	const edges = [];
+	const edges: [number, number][] = [];
 	for (const v of voices) {
 		const s = Math.max(v.start, w0);
 		const e = Math.min(v.end, w1);
@@ -176,32 +192,45 @@ export function simulate(notes, loop, model) {
 }
 
 /** The resolved stereo files a sound's oscillators play, by path, matched by the sound's index (names repeat). */
-function stereoFiles(a, soundIndex) {
-	const out = new Set();
-	for (const r of a.refs) if (r.context?.soundIndex === soundIndex && r.resolved && a.files.get(r.resolved)?.info?.channels === 2) out.add(r.resolved);
+function stereoFiles(a: VoiceSource, soundIndex: number): string[] {
+	const out = new Set<string>();
+	for (const r of a.refs) if (soundOf(r) === soundIndex && r.resolved && a.files.get(r.resolved)?.info?.channels === 2) out.add(r.resolved);
 	return [...out];
 }
 
 // One pass per analysis: the per-sound records, the audio clips and the sections. An analysis doesn't change once
 // made, so the result is kept for it.
-const worked = new WeakMap();
-function work(a) {
-	if (!worked.has(a)) worked.set(a, estimate(a));
-	return worked.get(a);
+interface Worked {
+	sounds: SoundRecord[];
+	audio: AudioClipVoices[];
+	sections: Section[] | null;
+}
+const worked = new WeakMap<VoiceSource, Worked>();
+function work(a: VoiceSource): Worked {
+	let w = worked.get(a);
+	if (!w) {
+		w = estimate(a);
+		worked.set(a, w);
+	}
+	return w;
 }
 
-function estimate(a) {
+function estimate(a: VoiceSource): Worked {
 	const spt = a.scan?.samplesPerTick;
-	const sections = new Map();
-	const addTo = (section, key, name, avg, peak) => {
-		const s = sections.get(section) || sections.set(section, { section, avg: 0, peak: 0, sounds: new Map() }).get(section);
+	const sections = new Map<number, Section>();
+	const addTo = (section: number, key: number | string, name: string, avg: number, peak: number) => {
+		let s = sections.get(section);
+		if (!s) {
+			s = { section, avg: 0, peak: 0, sounds: new Map() };
+			sections.set(section, s);
+		}
 		const was = s.sounds.get(key);
 		if (was && was.avg >= avg) return;
 		s.sounds.set(key, { name, avg, peak });
 	};
-	const sounds = a.sounds.map((sound, index) => {
+	const sounds = a.sounds.map((sound, index): SoundRecord => {
 		const model = voiceModel(sound, sampleLength(a, index));
-		const record = {
+		const record: SoundRecord = {
 			index,
 			name: sound.name,
 			plays: playsNotes(sound),
@@ -218,7 +247,7 @@ function estimate(a) {
 		for (const clip of sound.clips || []) {
 			const loop = clip.length * spt;
 			// Rows of one sound share its voice rules: a synth clip's rows are one sound, so simulate them together.
-			const notes = [];
+			const notes: Note[] = [];
 			for (const row of clip.rows) {
 				if (row.muted) continue;
 				const rowLoop = row.length ? row.length * spt : loop;
@@ -232,7 +261,7 @@ function estimate(a) {
 		return { ...record, ...best };
 	});
 	if (!spt) return { sounds, audio: [], sections: null };
-	const audio = [];
+	const audio: AudioClipVoices[] = [];
 	for (const c of a.audioClips || []) {
 		audio.push({ name: c.name, audioClip: true, avg: 1, peak: 1, plays: true, arp: false });
 		addTo(c.section ?? 0, `audio:${c.name}`, c.name, 1, 1);
@@ -249,7 +278,7 @@ function estimate(a) {
  * soundRecords(analysis) -> one record per sound, in analysis.sounds order: what the rules and the page read about a
  * sound, so each question has one answer. Worked out once per analysis.
  * {index, name, plays, hasNotes, tail, avg, peak, arp, stereoFiles, model}
- * - plays: a clip plays a note of it, in a row that isn't muted (songxml.js playsNotes). A sound that doesn't play
+ * - plays: a clip plays a note of it, in a row that isn't muted (songxml.ts playsNotes). A sound that doesn't play
  *   costs no voices.
  * - hasNotes: some row has notes, muted rows too: a muted row's notes play again when it's unmuted, so only a row
  *   without notes is removable.
@@ -258,7 +287,7 @@ function estimate(a) {
  * - stereoFiles: the stereo files it plays, by path.
  * - model: its voiceModel.
  */
-export const soundRecords = (a) => work(a).sounds;
+export const soundRecords = (a: VoiceSource): SoundRecord[] => work(a).sounds;
 
 /**
  * estimateVoices(analysis) -> {sounds, sections: [{section, avg, peak, sounds}], busiest} or null when the song has no
@@ -266,7 +295,7 @@ export const soundRecords = (a) => work(a).sounds;
  * section is its clips launched together; a track plays one clip at a time, so each sound (or audio track) counts with
  * its busiest clip in the section, and the section's avg adds those up. section.sounds: Map(key -> {name, avg, peak}).
  */
-export function estimateVoices(a) {
+export function estimateVoices(a: VoiceSource): VoiceEstimate | null {
 	const w = work(a);
 	if (!w.sections) return null;
 	return { sounds: [...w.sounds, ...w.audio], sections: w.sections, busiest: w.sections[0] || null };

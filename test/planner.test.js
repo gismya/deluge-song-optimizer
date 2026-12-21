@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { packageFromFiles } from "../lib/package.js";
-import { analyze } from "../lib/analyze.js";
-import { runRules } from "../lib/rules.js";
-import { buildOptimized, optName, optSongName } from "../lib/planner.js";
-import { scanSong } from "../lib/songxml.js";
-import { parseAudio } from "../lib/audio.js";
-import { crc32 } from "../lib/zip.js";
+import { packageFromFiles } from "../lib/package.ts";
+import { analyze } from "../lib/analyze.ts";
+import { runRules } from "../lib/rules.ts";
+import { buildOptimized, optName, optSongName } from "../lib/planner.ts";
+import { scanSong } from "../lib/songxml.ts";
+import { parseAudio } from "../lib/audio.ts";
+import { crc32 } from "../lib/zip.ts";
 import { makeWav, stereoNoise, latin1, fromLatin1 } from "./helpers.js";
 
 const mem = (files) =>

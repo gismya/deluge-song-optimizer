@@ -2,13 +2,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readZip, writeZip } from "../lib/zip.js";
-import { packageFromZip } from "../lib/package.js";
-import { analyze } from "../lib/analyze.js";
-import { runRules } from "../lib/rules.js";
-import { buildOptimized } from "../lib/planner.js";
-import { scanSong } from "../lib/songxml.js";
-import { parseAudio, decodeAudio, chunkOrder } from "../lib/audio.js";
+import { readZip, writeZip } from "../lib/zip.ts";
+import { packageFromZip } from "../lib/package.ts";
+import { analyze } from "../lib/analyze.ts";
+import { runRules } from "../lib/rules.ts";
+import { buildOptimized } from "../lib/planner.ts";
+import { scanSong } from "../lib/songxml.ts";
+import { parseAudio, decodeAudio, chunkOrder } from "../lib/audio.ts";
 import { latin1 } from "./helpers.js";
 import { buildTestPackage } from "../tools/make_test_package.js";
 

@@ -1,4 +1,4 @@
-// The example song behind "Try an example song" and in the test package (tools/make_test_package.js): DEMO, written by
+// The example song behind "Try an example song" and in the test package (tools/make_test_package.ts): DEMO, written by
 // hand with generated samples (sine waves and noise, so nothing to license), set up to trip nearly every check.
 //
 // HAT is in the element form the firmware also reads, PAD & CO has a raw "&" in its name and file name.
@@ -10,34 +10,37 @@
 // sound on the VINTAGE engine, time-stretched kit rows, kit rows with no notes. Not tripped: "Many sounds" (over 50), and
 // "Other songs use these samples" (needs a card).
 
-import { makeWav, makeAiff, chunk, Rng } from "./wavgen.js";
+import { makeWav, makeAiff, chunk, Rng } from "./wavgen.ts";
+import type { Frame } from "./wavgen.ts";
+import type { Note } from "./types.ts";
 
 const rows = 14; // kit rows; notes on the first 6
 
-function noise(seed, n, amp = 20000) {
+function noise(seed: number, n: number, amp = 20000): Frame[] {
 	const rng = new Rng(seed);
 	return Array.from({ length: n }, () => [rng.next(-amp, amp)]);
 }
 
-const sine = (n, freq, rate, amp, ch = 1) =>
+const sine = (n: number, freq: number, rate: number, amp: number, ch = 1): Frame[] =>
 	Array.from({ length: n }, (_, i) => {
 		const v = Math.round(amp * Math.sin((2 * Math.PI * freq * i) / rate));
 		return ch === 1 ? [v] : [v, v];
 	});
 
 // noteDataWithLift: per note position and length (8 hex digits each, in ticks), velocity, lift, probability (20 = always)
-const hex = (n, w = 8) => n.toString(16).toUpperCase().padStart(w, "0");
-const notes = (list) => `0x${list.map(([pos, len]) => `${hex(pos)}${hex(len)}404014`).join("")}`;
-const steps = (every, len, from = 0, bar = 384) => Array.from({ length: Math.ceil((bar - from) / every) }, (_, i) => [from + i * every, len]);
+const hex = (n: number, w = 8): string => n.toString(16).toUpperCase().padStart(w, "0");
+const notes = (list: readonly Note[]): string => `0x${list.map(([pos, len]) => `${hex(pos)}${hex(len)}404014`).join("")}`;
+const steps = (every: number, len: number, from = 0, bar = 384): Note[] =>
+	Array.from({ length: Math.ceil((bar - from) / every) }, (_, i): Note => [from + i * every, len]);
 
-const kitRow = (name, file, extra = "", params = "") => `				<sound name="${name}" polyphonic="auto">
+const kitRow = (name: string, file: string, extra = "", params = ""): string => `				<sound name="${name}" polyphonic="auto">
 					<osc1 type="sample" fileName="${file}"${extra}>
 						<zone startSamplePos="0" endSamplePos="9999999" />
 					</osc1>
 ${params}				</sound>
 `;
 
-export function exampleSong() {
+export function exampleSong(): string {
 	const kitNotes = [steps(48, 12), steps(192, 24, 96), steps(96, 24), steps(192, 24, 96), steps(384, 96), steps(384, 96, 192)];
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <song
@@ -175,7 +178,7 @@ ${[48, 52, 55, 59]
 }
 
 /** The example package's files: [{name, data}], laid out like an SD card. */
-export function exampleFiles() {
+export function exampleFiles(): { name: string; data: Uint8Array<ArrayBuffer> }[] {
 	const rng = new Rng(21);
 	const loop = Array.from({ length: 96000 }, (_, i) => {
 		const v = Math.round(12000 * Math.sin((2 * Math.PI * 220 * i) / 48000));

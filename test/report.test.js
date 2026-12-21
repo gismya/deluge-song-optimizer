@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adviceGroups } from "../lib/report.js";
-import { RULES } from "../lib/rules.js";
+import { adviceGroups } from "../lib/report.ts";
+import { RULES } from "../lib/rules.ts";
 
 // Findings as runRules gives them, with only the fields the report reads.
 let n = 0;

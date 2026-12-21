@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyStereo, downmix } from "../lib/mono.js";
+import { classifyStereo, downmix } from "../lib/mono.ts";
 
 const f = (a) => Float32Array.from(a);
 

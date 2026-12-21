@@ -1,0 +1,9 @@
+// The type check: everything, the tests and the Node tools included (npm run typecheck). Emits nothing.
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"types": ["node"]
+	},
+	"include": ["lib/**/*.ts", "app.ts", "help.ts", "test/**/*.ts", "tools/**/*.ts", "scripts/**/*.ts"]
+}

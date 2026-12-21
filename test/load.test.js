@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { releaseSamples, decaySamples, voiceModel, simulate, estimateVoices, soundRecords, tailOf } from "../lib/load.js";
-import { scanSong, rowNotes, parseXml } from "../lib/songxml.js";
+import { releaseSamples, decaySamples, voiceModel, simulate, estimateVoices, soundRecords, tailOf } from "../lib/load.ts";
+import { scanSong, rowNotes, parseXml } from "../lib/songxml.ts";
 
 test("release times follow the firmware's table: shortest ~6 ms, middle ~2.4 s, longest ~27 s", () => {
 	assert.ok(Math.abs(releaseSamples(-2147483648) - 256.5) < 1);

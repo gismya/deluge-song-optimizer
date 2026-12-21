@@ -2,11 +2,11 @@
 //
 // Entry: {id, kind: "fix" | "advice" | "error", title, gist, when, ticked?, heavy?, why?, cite, learnMore?,
 //   detect(analysis, earlier, context) -> [finding fields]}
-//   The table's order is the page's: errors, then fixes, then advice heaviest first. The advice cards (report.js) and
+//   The table's order is the page's: errors, then fixes, then advice heaviest first. The advice cards (report.ts) and
 //   help.html list the checks in this order, so put a new advice rule where its weight is.
 //   `heavy` (advice): a setting heavy enough that voice PRIORITY matters (A-priority). `earlier`: the findings of the
 //   rules above this one in the table, for a rule that builds on them (A-priority). `context`: what's known beside the
-//   analysis, {otherUsers}: which other songs use its files (analyze.js otherSongUsers), or null until they're read.
+//   analysis, {otherUsers}: which other songs use its files (analyze.ts otherSongUsers), or null until they're read.
 //   `learnMore` {label, url}: a Deluge Community docs page that tells more than the card does (menu paths, the
 //   settings around it, an alternative), not one that only restates it.
 //   help.html lists every rule from these: `gist` is its one line (a dozen words), `when` says in plain words what makes
@@ -18,31 +18,34 @@
 //   finding's `file` takes care of it alone.
 //   kind "fix" findings get a checkbox, grouped by file on the page: `label` is the short text next to it ("48 kHz →
 //   44.1 kHz"), `message` the per-file detail, and the rule's `why` is said once for all its files. apply(op) adds the
-//   change to that file's conversion (planner.js). `restores` marks a fix that makes an unplayable sample play.
+//   change to that file's conversion (planner.ts). `restores` marks a fix that makes an unplayable sample play.
 //   Wording is for musicians: no firmware jargon in title, label, message or why; the firmware lives in `cite`.
 //   `cite` says where in the firmware the rule comes from (src/deluge/...).
+//   The shapes are typed in types.ts: Rule (an entry), ErrorDetected / FixDetected / AdviceDetected (what detect()
+//   returns for each kind) and Finding (what runRules makes of them).
 
-import { decodable } from "./analyze.js";
-import { soundRecords } from "./load.js";
+import { decodable } from "./analyze.ts";
+import { soundRecords } from "./load.ts";
+import type { AdviceDetected, AdviceFinding, Analysis, AnalysisFile, AudioInfo, ErrorFinding, Finding, FindingHead, FixFinding, LoadProblem, OtherUsers, Rule, Sound, SoundRecord, XmlNode } from "./types.ts";
 
-const base = (p) => p.slice(p.lastIndexOf("/") + 1);
-const list = (names) => {
+const base = (p: string): string => p.slice(p.lastIndexOf("/") + 1);
+const list = (names: Iterable<string>): string => {
 	const a = [...names];
 	return a.length <= 3 ? a.join(", ") : `${a.slice(0, 3).join(", ")} and ${a.length - 3} more`;
 };
-const used = (f) => `used by ${list(f.users)}`;
+const used = (f: AnalysisFile): string => `used by ${list(f.users)}`;
 
 // Files a sample fix may touch: decodable, not a wavetable (resampling or mono-izing breaks a wavetable's cycles,
 // audio_file.cpp:107-119), and in a shape the converter writes (1-2 channels).
-const convertible = (a) => [...a.files.values()].filter((f) => decodable(f.info) && !f.wavetable && f.info.channels <= 2);
+const convertible = (a: Analysis): AnalysisFile[] => [...a.files.values()].filter((f) => decodable(f.info) && !f.wavetable && f.info.channels <= 2);
 
-const srcBits = (info) => (info.float ? 32 : info.bits);
+const srcBits = (info: AudioInfo): number => (info.float ? 32 : info.bits);
 
 // One channel silent: AUTO keeps the other. The sound then plays in the centre instead of on one side.
-const oneSided = (f) => f.stereo && !f.stereo.identical && f.stereo.auto !== "MIX";
+const oneSided = (f: AnalysisFile) => f.stereo && !f.stereo.identical && f.stereo.auto !== "MIX";
 
-// A load problem (audio.js loadProblems) in plain words; the firmware detail stays in the finding's `technical`.
-function plainProblem(p, info) {
+// A load problem (audio.ts loadProblems) in plain words; the firmware detail stays in the finding's `technical`.
+function plainProblem(p: LoadProblem, info: AudioInfo): string {
 	switch (p.code) {
 		case "empty":
 			return "the file is empty";
@@ -72,10 +75,10 @@ function plainProblem(p, info) {
 }
 
 // A file some fix rule offers to convert (whether or not it ends up ticked).
-const wouldConvert = (f) =>
+const wouldConvert = (f: AnalysisFile): boolean =>
 	f.info.rate !== 44100 || f.info.channels === 2 || srcBits(f.info) > 16 || f.info.container === "aiff" || f.info.extensible || f.info.formatTag !== 1;
 
-export const RULES = [
+export const RULES: Rule[] = [
 	// ---- errors ----
 	{
 		id: "E-missing",
@@ -161,7 +164,7 @@ export const RULES = [
 			return convertible(a)
 				.filter((f) => f.stereo?.safe && !oneSided(f))
 				.map((f) => {
-					const how = f.stereo.identical ? "Left and right are identical." : "Left and right are practically identical.";
+					const how = f.stereo?.identical ? "Left and right are identical." : "Left and right are practically identical.";
 					return {
 						file: f.path,
 						label: "Stereo → mono",
@@ -169,7 +172,7 @@ export const RULES = [
 						saves: ["CPU", "RAM", "SD"],
 						changesSound: false,
 						defaultOn: true,
-						apply: (op) => (op.mono = f.stereo.auto),
+						apply: (op) => (op.mono = f.stereo?.auto),
 					};
 				});
 		},
@@ -187,7 +190,7 @@ export const RULES = [
 			return convertible(a)
 				.filter((f) => f.stereo?.safe && oneSided(f))
 				.map((f) => {
-					const side = f.stereo.auto === "LEFT" ? "left" : "right";
+					const side = f.stereo?.auto === "LEFT" ? "left" : "right";
 					return {
 						file: f.path,
 						label: "Stereo → mono",
@@ -195,7 +198,7 @@ export const RULES = [
 						saves: ["CPU", "RAM", "SD"],
 						changesSound: "moves it to the centre",
 						defaultOn: false,
-						apply: (op) => (op.mono = f.stereo.auto),
+						apply: (op) => (op.mono = f.stereo?.auto),
 					};
 				});
 		},
@@ -307,8 +310,11 @@ export const RULES = [
 		detect(a) {
 			const spt = a.scan?.samplesPerTick;
 			return a.audioClips
-				.map((c) => ({ c, f: a.files.get(a.refs.find((r) => r.owner === "audioClip" && r.path === c.path)?.resolved) }))
-				.filter(({ f }) => f && f.info.rate)
+				.flatMap((c) => {
+					const path = a.refs.find((r) => r.owner === "audioClip" && r.path === c.path)?.resolved;
+					const f = path ? a.files.get(path) : undefined;
+					return f && f.info.rate ? [{ c, f }] : [];
+				})
 				.map(({ c, f }) => {
 					const frames = (c.end ?? f.info.frames) - (c.start || 0);
 					// how much faster than recorded it plays to fit the clip at the song's tempo, in time (the firmware divides
@@ -366,7 +372,7 @@ export const RULES = [
 		learnMore: {"label": "Polyphony and maximum voices", "url": "https://delugecommunity.com/guidebook/07-synthesizers/09-deluge-voices/#setting-the-synth-polyphony"},
 		detect(a) {
 			// the tail that keeps its voices going, if it's long: "release" or "decay"
-			const longTail = (s) => {
+			const longTail = (s: Sound) => {
 				const t = soundRecords(a)[a.sounds.indexOf(s)].tail;
 				return t.long ? t.kind : null;
 			};
@@ -514,7 +520,7 @@ export const RULES = [
 		cite: "processing/sound/sound.cpp:2526-2537 (doLPF/doHPF), 3217-3219; model/voice/voice.cpp:997-998 (MODE OFF); hardware run on 1.4: a running filter costs 1.25-1.55x a 470 ns saw voice; Y: model/instrument/melodic_instrument.cpp:358-391, default patch processing/sound/sound.cpp:271-294",
 		learnMore: {"label": "Filters: modes and morph", "url": "https://delugecommunity.com/guidebook/07-synthesizers/07-filters/"},
 		detect(a) {
-			const say = { set: "", morph: " (open, kept on by MORPH)", cable: " (open, kept on by a cable)", expression: " (open, kept on only by the Y cable)" };
+			const say: Record<string, string> = { set: "", morph: " (open, kept on by MORPH)", cable: " (open, kept on by a cable)", expression: " (open, kept on only by the Y cable)" };
 			return a.sounds
 				.map((s) => ({ s, lpf: s.filters?.lpf === "drive" ? null : s.filters?.lpf, hpf: s.filters?.hpf }))
 				.filter(({ s, lpf, hpf }) => (lpf || hpf) && soundRecords(a)[a.sounds.indexOf(s)].plays)
@@ -571,9 +577,14 @@ export const RULES = [
 		why: "A row with no notes still loads its samples and costs about 0.1% of the CPU (measured on 1.3). If you don't play it live, delete it: hold a pad in the row and press SAVE/DELETE.",
 		cite: "hardware run on 1.3: 32 silent kit rows cost about 3% of the render budget; gui/views/instrument_clip_view.cpp:588-630 (SAVE/DELETE with one pad of a kit row held deletes the row)",
 		detect(a) {
-			const kits = new Map();
-			for (const s of a.sounds) if (s.kitNode) (kits.get(s.kitNode) || kits.set(s.kitNode, []).get(s.kitNode)).push(s);
-			const out = [];
+			const kits = new Map<XmlNode, Sound[]>();
+			for (const s of a.sounds) {
+				if (!s.kitNode) continue;
+				const rows = kits.get(s.kitNode);
+				if (rows) rows.push(s);
+				else kits.set(s.kitNode, [s]);
+			}
+			const out: AdviceDetected[] = [];
 			for (const rows of kits.values()) {
 				// Only kits some clip plays: if none matched, every row would look unused.
 				if (!rows.some((s) => s.clips?.length)) continue;
@@ -636,8 +647,8 @@ export const RULES = [
 						.map((f) => ({
 							file: f.path,
 							subject: base(f.path),
-							detail: `also in ${list([...otherUsers.get(f.path)].map((s) => base(s).replace(/\.xml$/i, "")))}`,
-							message: `${base(f.path)} is also used by ${list([...otherUsers.get(f.path)].map((s) => base(s).replace(/\.xml$/i, "")))}. They aren't changed: they keep the original file. Check them here too if you want them lighter.`,
+							detail: `also in ${list([...(otherUsers.get(f.path) ?? [])].map((s) => base(s).replace(/\.xml$/i, "")))}`,
+							message: `${base(f.path)} is also used by ${list([...(otherUsers.get(f.path) ?? [])].map((s) => base(s).replace(/\.xml$/i, "")))}. They aren't changed: they keep the original file. Check them here too if you want them lighter.`,
 						}))
 				: [],
 	},
@@ -647,32 +658,34 @@ export const RULES = [
  * A finding about a sound no clip plays (no notes, or only in muted rows): it costs no voices, so the page leaves it
  * out of its card. records: soundRecords(analysis).
  */
-export const leftOut = (records, f) => f.sound != null && records[f.sound]?.plays === false;
+export const leftOut = (records: readonly SoundRecord[], f: Finding): boolean => f.kind === "advice" && f.sound != null && records[f.sound]?.plays === false;
 
 /**
  * Run every rule, in the table's order. Returns findings with {id, rule, kind, title, cite, ...detected fields}.
- * otherUsers: which other songs use the analysis's files (analyze.js otherSongUsers), once they've been read.
+ * otherUsers: which other songs use the analysis's files (analyze.ts otherSongUsers), once they've been read.
  */
-export function runRules(analysis, { otherUsers = null, rules = RULES } = {}) {
-	const out = [];
+export function runRules(analysis: Analysis, { otherUsers = null, rules = RULES }: { otherUsers?: OtherUsers | null; rules?: readonly Rule[] } = {}): Finding[] {
+	const out: Finding[] = [];
 	const context = { otherUsers };
 	for (const rule of rules) {
-		rule.detect(analysis, out.slice(), context).forEach((f, i) => {
-			out.push({
-				id: `${rule.id}:${f.file ?? i}`,
-				rule: rule.id,
-				kind: rule.kind,
-				title: rule.title,
-				gist: rule.gist ?? null,
-				why: rule.why ?? null,
-				cite: rule.cite,
-				learnMore: rule.learnMore ?? null,
-				defaultOn: false,
-				changesSound: false,
-				saves: [],
-				...f,
-			});
+		const earlier = out.slice();
+		// the fields every finding has, which the detected ones may override
+		const head = <K extends Rule["kind"]>(kind: K, i: number, file: string | undefined): FindingHead<K> => ({
+			id: `${rule.id}:${file ?? i}`,
+			rule: rule.id,
+			kind,
+			title: rule.title,
+			gist: rule.gist ?? null,
+			why: rule.why ?? null,
+			cite: rule.cite,
+			learnMore: rule.learnMore ?? null,
+			defaultOn: false,
+			changesSound: false,
+			saves: [],
 		});
+		if (rule.kind === "error") rule.detect(analysis, earlier, context).forEach((f, i) => out.push({ ...head(rule.kind, i, f.file), ...f } satisfies ErrorFinding));
+		else if (rule.kind === "fix") rule.detect(analysis, earlier, context).forEach((f, i) => out.push({ ...head(rule.kind, i, f.file), ...f } satisfies FixFinding));
+		else rule.detect(analysis, earlier, context).forEach((f, i) => out.push({ ...head(rule.kind, i, f.file), ...f } satisfies AdviceFinding));
 	}
 	return out;
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseAudio, decodeAudio, encodeWav, loadProblems, chunkOrder } from "../lib/audio.js";
+import { parseAudio, decodeAudio, encodeWav, loadProblems, chunkOrder } from "../lib/audio.ts";
 import { makeWav, makeAiff, chunk, smplBody, stereoNoise, Rng } from "./helpers.js";
 
 const ints = (ch, scale) => Array.from(ch, (v) => Math.round(v * scale));

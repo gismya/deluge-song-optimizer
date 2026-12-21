@@ -2,8 +2,8 @@
 
 import { deflateRawSync } from "node:zlib";
 
-export * from "../lib/wavgen.js";
-import { concat } from "../lib/wavgen.js";
+export * from "../lib/wavgen.ts";
+import { concat } from "../lib/wavgen.ts";
 
 // A zip written the way other tools do: deflate, data descriptors, optional CP437 names.
 export function makeZipDeflate(entries, { descriptor = true } = {}) {

@@ -1,19 +1,23 @@
-// Build WAV and AIFF bytes from sample frames: the example song (example.js) and the tests use these.
+// Build WAV and AIFF bytes from sample frames: the example song (example.ts) and the tests use these.
+
+/** A frame: one integer per channel, at the file's depth (or floats, for a float file). */
+export type Frame = number[];
 
 export class Rng {
+	state: number;
 	// The LCG from the mono milestone's fixtures.py, so fixtures are the same on every run.
-	constructor(seed) {
+	constructor(seed: number) {
 		this.state = seed;
 	}
-	next(lo, hi) {
+	next(lo: number, hi: number): number {
 		this.state = (this.state * 1103515245 + 12345) % 2147483648;
 		return lo + (this.state % (hi - lo + 1));
 	}
 }
 
-const ascii = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+const ascii = (s: string): Uint8Array => Uint8Array.from(s, (c) => c.charCodeAt(0));
 
-export function concat(parts) {
+export function concat(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
 	const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
 	let o = 0;
 	for (const p of parts) {
@@ -23,18 +27,30 @@ export function concat(parts) {
 	return out;
 }
 
-function u32le(v) {
+function u32le(v: number): Uint8Array {
 	const b = new Uint8Array(4);
 	new DataView(b.buffer).setUint32(0, v >>> 0, true);
 	return b;
 }
 
-export function chunk(tag, body) {
+export function chunk(tag: string, body: Uint8Array): Uint8Array<ArrayBuffer> {
 	const pad = body.length & 1 ? [new Uint8Array(1)] : [];
 	return concat([ascii(tag), u32le(body.length), body, ...pad]);
 }
 
-export function fmtBody({ tag = 1, channels, rate, bits, subFormat = null }) {
+export function fmtBody({
+	tag = 1,
+	channels,
+	rate,
+	bits,
+	subFormat = null,
+}: {
+	tag?: number;
+	channels: number;
+	rate: number;
+	bits: number;
+	subFormat?: number | null;
+}): Uint8Array {
 	const bytesPer = bits / 8;
 	const len = subFormat == null ? 16 : 40;
 	const b = new Uint8Array(len);
@@ -55,7 +71,17 @@ export function fmtBody({ tag = 1, channels, rate, bits, subFormat = null }) {
 	return b;
 }
 
-export function smplBody({ rate = 44100, unity = 60, fraction = 0, loops = [] }) {
+export function smplBody({
+	rate = 44100,
+	unity = 60,
+	fraction = 0,
+	loops = [],
+}: {
+	rate?: number;
+	unity?: number;
+	fraction?: number;
+	loops?: [number, number][];
+}): Uint8Array<ArrayBuffer> {
 	const b = new Uint8Array(36 + 24 * loops.length);
 	const v = new DataView(b.buffer);
 	v.setUint32(8, Math.round(1e9 / rate), true);
@@ -70,7 +96,7 @@ export function smplBody({ rate = 44100, unity = 60, fraction = 0, loops = [] })
 }
 
 // frames: array of arrays of integers at the file's depth (or floats when float=true)
-export function encodeFrames(frames, bits, { float = false, bigEndian = false } = {}) {
+export function encodeFrames(frames: readonly Frame[], bits: number, { float = false, bigEndian = false } = {}): Uint8Array {
 	const bytes = bits / 8;
 	const out = new Uint8Array(frames.length * frames[0].length * bytes);
 	const v = new DataView(out.buffer);
@@ -101,7 +127,16 @@ export function makeWav({
 	before = [],
 	after = [],
 	float = false,
-}) {
+}: {
+	frames: readonly Frame[];
+	bits?: number;
+	rate?: number;
+	tag?: number;
+	subFormat?: number | null;
+	before?: Uint8Array[];
+	after?: Uint8Array[];
+	float?: boolean;
+}): Uint8Array<ArrayBuffer> {
 	const channels = frames[0].length;
 	const chunks = [
 		chunk("fmt ", fmtBody({ tag, channels, rate, bits, subFormat })),
@@ -113,7 +148,7 @@ export function makeWav({
 	return concat([ascii("RIFF"), u32le(body.length), body]);
 }
 
-function ext80(value) {
+function ext80(value: number): Uint8Array {
 	const b = new Uint8Array(10);
 	const v = new DataView(b.buffer);
 	const exponent = Math.floor(Math.log2(value));
@@ -123,7 +158,17 @@ function ext80(value) {
 	return b;
 }
 
-export function makeAiff({ frames, bits = 16, rate = 44100, aifc = false }) {
+export function makeAiff({
+	frames,
+	bits = 16,
+	rate = 44100,
+	aifc = false,
+}: {
+	frames: readonly Frame[];
+	bits?: number;
+	rate?: number;
+	aifc?: boolean;
+}): Uint8Array<ArrayBuffer> {
 	const channels = frames[0].length;
 	const comm = new Uint8Array(18);
 	const cv = new DataView(comm.buffer);
@@ -132,7 +177,7 @@ export function makeAiff({ frames, bits = 16, rate = 44100, aifc = false }) {
 	cv.setInt16(6, bits, false);
 	comm.set(ext80(rate), 8);
 	const ssnd = concat([new Uint8Array(8), encodeFrames(frames, bits, { bigEndian: true })]);
-	const be = (tag, body) => {
+	const be = (tag: string, body: Uint8Array) => {
 		const h = new Uint8Array(8);
 		h.set(ascii(tag));
 		new DataView(h.buffer).setUint32(4, body.length, false);
@@ -145,9 +190,9 @@ export function makeAiff({ frames, bits = 16, rate = 44100, aifc = false }) {
 	return concat([h, body]);
 }
 
-export function stereoNoise(seed, n, lo = -32768, hi = 32767) {
+export function stereoNoise(seed: number, n: number, lo = -32768, hi = 32767): Frame[] {
 	const rng = new Rng(seed);
-	const out = [];
+	const out: Frame[] = [];
 	for (let i = 0; i < n; i++) out.push([rng.next(lo, hi), rng.next(lo, hi)]);
 	return out;
 }

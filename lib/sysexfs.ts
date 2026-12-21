@@ -10,6 +10,97 @@
 // (io/midi/midi_device.h:161, midi_engine.cpp:741-745). A read returns at most 1024 bytes (smsysex.cpp:31, 524).
 // The firmware handles one queued request at a time, in order (smsysex.cpp:781-854).
 
+import type { CardFs, DirEntry, Progress, ReadOptions } from "./types.ts";
+
+/** A link to the Deluge: send a message, and hear every SysEx message that comes back (returns the unsubscribe). */
+export interface Transport {
+	send(bytes: Uint8Array): void;
+	onMessage(cb: (msg: Uint8Array | ArrayLike<number>) => void): () => void;
+}
+
+/** The firmware's reply to a session request: this client's message ids are midMin..midMax. */
+export interface SessionInfo {
+	sid: number;
+	tag: string;
+	midBase: number;
+	midMin: number;
+	midMax: number;
+}
+
+/** A folder line as the firmware lists it (smsysex.cpp). */
+export interface DirLine {
+	name: string;
+	size: number;
+	date: number;
+	time: number;
+	attr: number;
+}
+
+/** Each request's JSON arguments, by op. */
+export interface Requests {
+	session: { tag: string };
+	ping: Record<string, never>;
+	dir: { path: string; offset: number; lines: number };
+	open: { path: string; write: number };
+	close: { fid: number };
+	read: { fid: number; addr: number; size: number };
+	write: { fid: number; addr: number; size: number };
+	rename: { from: string; to: string };
+	delete: { path: string };
+	mkdir: { path: string };
+}
+
+/** Each reply's JSON body ({"^op": body}), by op, as smsysex.cpp writes it. err: a FatFS result code. */
+export interface Replies {
+	ping: Record<string, never>;
+	dir: { list?: DirLine[]; err: number };
+	open: { fid: number; size: number; err: number };
+	close: { fid: number; err: number };
+	read: { fid: number; addr: number; size: number; err: number };
+	write: { fid: number; addr: number; size: number; err: number };
+	rename: { from: string; to: string; err: number };
+	delete: { err: number };
+	mkdir: { path: string; err: number };
+}
+
+export type Op = keyof Replies;
+
+/** A message of the file protocol: its command, message id, JSON part and unpacked data. */
+export interface DecodedMessage {
+	cmd: number;
+	msgId: number;
+	json: unknown;
+	data: Uint8Array | null;
+}
+
+export interface SysexFsOptions {
+	timeoutMs?: number;
+	retries?: number;
+	readWindow?: number;
+	writeWindow?: number;
+	readChunk?: number;
+	writeChunk?: number;
+	dirLines?: number;
+	log?: (line: string) => void;
+	session?: boolean;
+}
+
+export interface RequestOptions<O extends Op> {
+	data?: Uint8Array | null;
+	match?: (body: Replies[O], data: Uint8Array | null) => boolean;
+	timeoutMs?: number;
+	retries?: number;
+	path?: string | null;
+}
+
+/** A request waiting for its reply (null: its id is reserved, the request not sent yet). */
+interface Pending {
+	op: string;
+	match(body: unknown, data: Uint8Array | null): boolean;
+	resolve(reply: { body: unknown; data: Uint8Array | null } | null): void;
+	reject(e: Error): void;
+}
+
 export const HEADER = [0xf0, 0x00, 0x21, 0x7b, 0x01];
 export const CMD_JSON = 0x04;
 export const CMD_JSON_REPLY = 0x05;
@@ -48,9 +139,9 @@ export const FRESULT = [
 	"TOO_MANY_OPEN_FILES",
 	"INVALID_PARAMETER",
 ];
-export const FR = Object.fromEntries(FRESULT.map((n, i) => [n, i]));
+export const FR: Record<string, number> = Object.fromEntries(FRESULT.map((n, i) => [n, i]));
 
-const FR_TEXT = {
+const FR_TEXT: Record<number, string> = {
 	[FR.NO_FILE]: "no such file",
 	[FR.NO_PATH]: "no such folder",
 	[FR.INVALID_NAME]: "invalid name",
@@ -64,8 +155,16 @@ const FR_TEXT = {
 	[FR.NOT_READY]: "no SD card",
 };
 
+/** An error's FatFS code (SysexFsError.code), or undefined: what a caller compares with FR. */
+export const codeOf = (e: unknown): unknown => (typeof e === "object" && e !== null && "code" in e ? e.code : undefined);
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
 export class SysexFsError extends Error {
-	constructor(op, path, { code = null, message = null } = {}) {
+	op: string;
+	path: string | null;
+	code: number | null;
+	constructor(op: string, path: string | null, { code = null, message = null }: { code?: number | null; message?: string | null } = {}) {
 		const what = message ?? (code != null ? `${FR_TEXT[code] ?? `error ${FRESULT[code] ?? code}`} (FR_${FRESULT[code] ?? code})` : "failed");
 		super(`${op}${path ? ` ${path}` : ""}: ${what}`);
 		this.name = "SysexFsError";
@@ -76,7 +175,7 @@ export class SysexFsError extends Error {
 }
 
 export class SysexTimeoutError extends SysexFsError {
-	constructor(op, path, tries) {
+	constructor(op: string, path: string | null, tries: number) {
 		super(op, path, { message: `no reply from the Deluge after ${tries} tr${tries === 1 ? "y" : "ies"}` });
 		this.name = "SysexTimeoutError";
 	}
@@ -85,7 +184,7 @@ export class SysexTimeoutError extends SysexFsError {
 // ---- 7-bit packing (util/pack.c; the Sequential "packed data format") ----
 
 /** 7 bytes -> 8: a byte of their high bits (bit i = byte i), then the 7 low halves. A short last group is fine. */
-export function pack7(src) {
+export function pack7(src: Uint8Array): Uint8Array {
 	const groups = Math.ceil(src.length / 7);
 	const out = new Uint8Array(src.length + groups);
 	for (let g = 0, o = 0; g < groups; g++) {
@@ -102,7 +201,7 @@ export function pack7(src) {
 	return out;
 }
 
-export function unpack7(src) {
+export function unpack7(src: Uint8Array): Uint8Array {
 	const groups = Math.ceil(src.length / 8);
 	const out = new Uint8Array(Math.max(0, src.length - groups));
 	for (let g = 0, o = 0; g < groups; g++) {
@@ -114,11 +213,11 @@ export function unpack7(src) {
 }
 
 /** The bytes a request takes on the wire: 5 + 2 + JSON + (1 + packed) + 1. */
-export const packedLength = (n) => n + Math.ceil(n / 7);
+export const packedLength = (n: number): number => n + Math.ceil(n / 7);
 
 // ---- framing ----
 
-const ascii7 = (text, op) => {
+const ascii7 = (text: string, op: string): Uint8Array => {
 	const out = new Uint8Array(text.length);
 	for (let i = 0; i < text.length; i++) {
 		const c = text.charCodeAt(i);
@@ -130,7 +229,7 @@ const ascii7 = (text, op) => {
 };
 
 /** One request message. json: {open: {...}}, data: optional Uint8Array (a write's block). */
-export function encodeRequest(msgId, json, data = null) {
+export function encodeRequest(msgId: number, json: Record<string, unknown>, data: Uint8Array | null = null): Uint8Array {
 	const op = Object.keys(json)[0];
 	const text = ascii7(JSON.stringify(json), op);
 	const packed = data ? pack7(data) : null;
@@ -150,7 +249,7 @@ export function encodeRequest(msgId, json, data = null) {
 }
 
 /** A reply message -> {cmd, msgId, json, data} or null if it isn't a file-protocol message. */
-export function decodeMessage(msg) {
+export function decodeMessage(msg: Uint8Array): DecodedMessage | null {
 	if (msg.length < 9 || msg[msg.length - 1] !== 0xf7) return null;
 	for (let i = 0; i < HEADER.length; i++) if (msg[i] !== HEADER[i]) return null;
 	const cmd = msg[5];
@@ -159,7 +258,7 @@ export function decodeMessage(msg) {
 	while (end < msg.length - 1 && msg[end] !== 0) end++;
 	let text = "";
 	for (let i = 7; i < end; i++) text += String.fromCharCode(msg[i]);
-	let json;
+	let json: unknown;
 	try {
 		json = JSON.parse(text);
 	} catch {
@@ -171,13 +270,16 @@ export function decodeMessage(msg) {
 
 /** Turns a raw MIDI byte stream (a socket, a serial port) into whole SysEx messages. Real-time bytes are skipped. */
 export class SysexFramer {
+	buf: number[];
+	inSysex: boolean;
+	max: number;
 	constructor(maxLength = 1 << 20) {
 		this.buf = [];
 		this.inSysex = false;
 		this.max = maxLength;
 	}
-	push(bytes) {
-		const out = [];
+	push(bytes: Iterable<number>): Uint8Array[] {
+		const out: Uint8Array[] = [];
 		for (const b of bytes) {
 			if (b >= 0xf8) continue; // real-time: may sit anywhere, even inside a SysEx
 			if (b === 0xf0) {
@@ -200,18 +302,39 @@ export class SysexFramer {
 
 // ---- the client ----
 
-const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** "/SONGS/X.XML" from "SONGS/X.XML", "/SONGS/X.XML" or "SONGS\\X.XML". */
-export const devicePath = (p) => "/" + String(p).replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
-const parentOf = (p) => {
+export const devicePath = (p: string): string => "/" + String(p).replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+const parentOf = (p: string): string => {
 	const d = devicePath(p);
 	return d.slice(0, d.lastIndexOf("/")) || "/";
 };
-const baseOf = (p) => devicePath(p).slice(devicePath(p).lastIndexOf("/") + 1);
+const baseOf = (p: string): string => devicePath(p).slice(devicePath(p).lastIndexOf("/") + 1);
 
-export class SysexFs {
+export class SysexFs implements CardFs {
+	t: Transport;
+	timeoutMs: number;
+	retries: number;
+	readWindow: number;
+	writeWindow: number;
+	writeChunk: number;
+	readChunk: number;
+	dirLines: number;
+	log: (line: string) => void;
+	useSession: boolean;
+	pending: Map<number, Pending | null>;
+	quarantine: Map<number, number>;
+	ids: number[];
+	nextId: number;
+	lastFid: number;
+	sessionWaiter: ((session: SessionInfo) => void) | null;
+	stats: { bytesRead: number; bytesWritten: number; retries: number; requests: number };
+	unsubscribe: () => void;
+	connected?: boolean;
+	/** The session the firmware gave (null: it didn't answer; undefined: not asked). */
+	session?: SessionInfo | null;
 	/**
 	 * transport: {send(Uint8Array), onMessage(cb) -> unsubscribe}
 	 * opts: timeoutMs (per try), retries (extra tries after a lost reply), readWindow / writeWindow (requests in flight),
@@ -219,7 +342,7 @@ export class SysexFs {
 	 *       The defaults suit USB. The DIN port has a 512-byte receive ring and drops a reply that doesn't fit its
 	 *       1024-byte send buffer (src/definitions.h:72-74, io/midi/cable_types/din.cpp:61): use DIN_OPTIONS there.
 	 */
-	constructor(transport, opts = {}) {
+	constructor(transport: Transport, opts: SysexFsOptions = {}) {
 		this.t = transport;
 		this.timeoutMs = opts.timeoutMs ?? 3000;
 		this.retries = opts.retries ?? 3;
@@ -248,28 +371,30 @@ export class SysexFs {
 		this.pending.clear();
 	}
 
-	#onMessage(raw) {
+	#onMessage(raw: Uint8Array | ArrayLike<number>): void {
 		const m = decodeMessage(raw instanceof Uint8Array ? raw : Uint8Array.from(raw));
 		if (!m) return;
-		if (m.cmd === CMD_JSON && m.json["^session"]) {
-			this.sessionWaiter?.(m.json["^session"]);
+		const json = isRecord(m.json) ? m.json : {};
+		if (m.cmd === CMD_JSON && json["^session"]) {
+			// the Deluge's JSON: taken to have the shape smsysex.cpp writes
+			this.sessionWaiter?.(json["^session"] as SessionInfo);
 			return;
 		}
 		if (m.cmd !== CMD_JSON_REPLY) return;
 		const p = this.pending.get(m.msgId);
 		if (!p) return; // late reply to a request we gave up on
-		const key = Object.keys(m.json)[0];
-		const body = m.json[key];
+		const key = Object.keys(json)[0];
+		const body = json[key];
 		if (key !== `^${p.op}` || !p.match(body, m.data)) return; // a stale reply that shares the id
 		this.pending.delete(m.msgId);
 		p.resolve({ body, data: m.data });
 	}
 
 	/** A session gives this client its own message ids (smsysex.cpp:715-754); older firmware may not answer. */
-	async connect() {
+	async connect(): Promise<SessionInfo | null | undefined> {
 		if (this.connected) return this.session;
 		if (this.useSession) {
-			const got = new Promise((resolve) => (this.sessionWaiter = resolve));
+			const got = new Promise<SessionInfo>((resolve) => (this.sessionWaiter = resolve));
 			for (let i = 0; i < 2 && !this.session; i++) {
 				this.t.send(encodeRequest(0, { session: { tag: "song-optimizer" } }));
 				this.session = await Promise.race([got, delay(this.timeoutMs).then(() => null)]);
@@ -286,7 +411,7 @@ export class SysexFs {
 		return this.session;
 	}
 
-	async #freeId() {
+	async #freeId(): Promise<number> {
 		for (;;) {
 			const t = now();
 			for (let i = 0; i < this.ids.length; i++) {
@@ -308,8 +433,14 @@ export class SysexFs {
 	 * match(body, data): is this reply ours (guards against a late reply on a reused id).
 	 * Returns {body, data, tries}. Throws SysexTimeoutError after 1 + retries lost replies.
 	 */
-	async request(op, args, { data = null, match = () => true, timeoutMs = this.timeoutMs, retries = this.retries, path = null } = {}) {
+	async request<O extends Op>(
+		op: O,
+		args: Requests[O],
+		{ data = null, match = () => true, timeoutMs = this.timeoutMs, retries = this.retries, path = null }: RequestOptions<O> = {},
+	): Promise<{ body: Replies[O]; data: Uint8Array | null; tries: number }> {
 		if (!this.connected) await this.connect();
+		// A reply's body is the Deluge's JSON: taken to have the shape smsysex.cpp writes for this op.
+		const asReply = (body: unknown) => body as Replies[O];
 		const msgArgs = { [op]: args };
 		for (let tries = 1; ; tries++) {
 			const id = await this.#freeId();
@@ -318,9 +449,9 @@ export class SysexFs {
 				this.pending.delete(id);
 				throw new SysexFsError(op, path, { message: `request of ${msg.length} bytes is over the Deluge's ${MAX_REQUEST}` });
 			}
-			let timer;
-			const reply = new Promise((resolve, reject) => {
-				const entry = { op, match, resolve, reject };
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const reply = new Promise<{ body: unknown; data: Uint8Array | null } | null>((resolve, reject) => {
+				const entry: Pending = { op, match: (b, d) => match(asReply(b), d), resolve, reject };
 				this.pending.set(id, entry);
 				timer = setTimeout(() => {
 					if (this.pending.get(id) === entry) {
@@ -334,21 +465,21 @@ export class SysexFs {
 			this.t.send(msg);
 			const r = await reply;
 			clearTimeout(timer);
-			if (r) return { ...r, tries };
+			if (r) return { body: asReply(r.body), data: r.data, tries };
 			this.log(`${op}${path ? ` ${path}` : ""}: no reply (try ${tries})`);
 			if (tries > retries) throw new SysexTimeoutError(op, path, tries);
 			this.stats.retries++;
 		}
 	}
 
-	async ping() {
+	async ping(): Promise<void> {
 		await this.request("ping", {});
 	}
 
 	/** Every entry of a folder: [{name, size, date, time, attr, isDir}]. */
-	async dir(path) {
+	async dir(path: string): Promise<DirEntry[]> {
 		const p = devicePath(path);
-		const out = [];
+		const out: DirEntry[] = [];
 		for (let offset = 0; ; ) {
 			const { body } = await this.request("dir", { path: p, offset, lines: this.dirLines }, { path: p });
 			if (body.err) throw new SysexFsError("dir", p, { code: body.err });
@@ -363,19 +494,19 @@ export class SysexFs {
 	}
 
 	/** The entry for a path, or null if it doesn't exist (a listing of its folder; case-insensitive, as FatFS). */
-	async stat(path) {
+	async stat(path: string): Promise<DirEntry | null> {
 		let entries;
 		try {
 			entries = await this.dir(parentOf(path));
 		} catch (e) {
-			if (e.code === FR.NO_PATH || e.code === FR.NO_FILE) return null;
+			if (codeOf(e) === FR.NO_PATH || codeOf(e) === FR.NO_FILE) return null;
 			throw e;
 		}
 		const want = baseOf(path).toLowerCase();
 		return entries.find((e) => e.name.toLowerCase() === want) ?? null;
 	}
 
-	async #open(path, write) {
+	async #open(path: string, write: number): Promise<{ fid: number; size: number }> {
 		const before = this.lastFid;
 		const { body, tries } = await this.request("open", { path, write }, { path, timeoutMs: this.timeoutMs * (write ? 2 : 1) });
 		if (body.err || !body.fid) throw new SysexFsError("open", path, { code: body.err || FR.INT_ERR });
@@ -387,7 +518,7 @@ export class SysexFs {
 		return { fid: body.fid, size: body.size >>> 0 };
 	}
 
-	async #closeQuietly(fid) {
+	async #closeQuietly(fid: number): Promise<void> {
 		try {
 			await this.request("close", { fid }, { match: (b) => b.fid === fid, retries: 1 });
 		} catch {
@@ -395,7 +526,7 @@ export class SysexFs {
 		}
 	}
 
-	async #close(fid, path) {
+	async #close(fid: number, path: string): Promise<void> {
 		const { body } = await this.request("close", { fid }, { match: (b) => b.fid === fid, path });
 		if (body.err) throw new SysexFsError("close", path, { code: body.err });
 	}
@@ -404,7 +535,7 @@ export class SysexFs {
 	 * Read a file, or part of it. opts: start, length (bytes from start; default to the end), onProgress({done, total}),
 	 * onOpen({size}) with the whole file's size. Returns a Uint8Array.
 	 */
-	async readFile(path, { start = 0, length = Infinity, onProgress = () => {}, onOpen = () => {} } = {}) {
+	async readFile(path: string, { start = 0, length = Infinity, onProgress = () => {}, onOpen = () => {} }: ReadOptions = {}): Promise<Uint8Array> {
 		const p = devicePath(path);
 		const { fid, size } = await this.#open(p, 0);
 		onOpen({ size });
@@ -414,10 +545,10 @@ export class SysexFs {
 			const out = new Uint8Array(total);
 			let next = start;
 			let done = 0;
-			const one = async (addr, n) => {
+			const one = async (addr: number, n: number) => {
 				// A reply with less data than its size lost part of itself on the way (the Deluge's USB send ring drops
 				// what doesn't fit, io/midi/midi_device_manager.cpp:692-695): ignore it, so it's retried as lost.
-				const match = (b, d) => b.fid === fid && b.addr === addr && (b.err !== 0 || (d?.length ?? 0) >= b.size);
+				const match = (b: Replies["read"], d: Uint8Array | null) => b.fid === fid && b.addr === addr && (b.err !== 0 || (d?.length ?? 0) >= b.size);
 				const { body, data } = await this.request("read", { fid, addr, size: n }, { path: p, match });
 				if (body.err) throw new SysexFsError("read", p, { code: body.err });
 				if (body.size !== n || !data || data.length < n) throw new SysexFsError("read", p, { message: `short read at ${addr}: ${body.size} of ${n} bytes` });
@@ -444,10 +575,10 @@ export class SysexFs {
 
 	/**
 	 * Write a whole file: open with create-always (FA_CREATE_ALWAYS truncates an existing file: smsysex.cpp:146), write
-	 * in WRITE_CHUNK blocks, close. Callers that must not overwrite check first (writeback.js does, and writes to a temp
+	 * in WRITE_CHUNK blocks, close. Callers that must not overwrite check first (writeback.ts does, and writes to a temp
 	 * name). Missing folders are created by the firmware (smsysex.cpp:264-268).
 	 */
-	async writeFile(path, data, { onProgress = () => {} } = {}) {
+	async writeFile(path: string, data: Uint8Array, { onProgress = () => {} }: { onProgress?: (p: Progress) => void } = {}): Promise<void> {
 		const p = devicePath(path);
 		const { fid } = await this.#open(p, 1);
 		let closed = false;
@@ -455,7 +586,7 @@ export class SysexFs {
 			let next = 0;
 			let done = 0;
 			const total = data.length;
-			const one = async (addr, n) => {
+			const one = async (addr: number, n: number) => {
 				const block = data.subarray(addr, addr + n);
 				const { body } = await this.request("write", { fid, addr, size: n }, { data: block, path: p, match: (b) => b.fid === fid && b.addr === addr });
 				if (body.err) throw new SysexFsError("write", p, { code: body.err });
@@ -483,7 +614,7 @@ export class SysexFs {
 	}
 
 	/** Rename (or move within the card). Fails with FR_EXIST if `to` exists: f_rename never replaces. */
-	async rename(from, to) {
+	async rename(from: string, to: string): Promise<void> {
 		const f = devicePath(from);
 		const t = devicePath(to);
 		const { body, tries } = await this.request("rename", { from: f, to: t }, { path: f });
@@ -491,7 +622,7 @@ export class SysexFs {
 		if (body.err) throw new SysexFsError("rename", `${f} -> ${t}`, { code: body.err });
 	}
 
-	async delete(path) {
+	async delete(path: string): Promise<void> {
 		const p = devicePath(path);
 		if (p === "/") throw new SysexFsError("delete", p, { message: "refusing to delete the card root" });
 		const { body, tries } = await this.request("delete", { path: p }, { path: p });
@@ -499,7 +630,7 @@ export class SysexFs {
 		if (body.err) throw new SysexFsError("delete", p, { code: body.err });
 	}
 
-	async mkdir(path) {
+	async mkdir(path: string): Promise<void> {
 		const p = devicePath(path);
 		const { body, tries } = await this.request("mkdir", { path: p }, { path: p, match: (b) => b.path === p });
 		if (body.err === FR.EXIST && tries > 1) return;

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cp437ToUnicode, unicodeToCp437 } from "../lib/cp437.js";
+import { cp437ToUnicode, unicodeToCp437 } from "../lib/cp437.ts";
 
 test("CP437 bytes (as latin1 chars) map to Unicode and back", () => {
 	const raw = "SAMPLES/\x8e\x94/k\x81ck.wav"; // Ä ö ü in CP437

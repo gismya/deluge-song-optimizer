@@ -3,13 +3,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SysexFs } from "../lib/sysexfs.js";
-import { packageFromDevice, packageFromFiles } from "../lib/package.js";
-import { analyze, otherSongUsers, HEAD_BYTES } from "../lib/analyze.js";
-import { runRules } from "../lib/rules.js";
-import { buildOptimized } from "../lib/planner.js";
-import { writePlan, writeToDevice } from "../lib/writeback.js";
-import { scanSong } from "../lib/songxml.js";
+import { SysexFs } from "../lib/sysexfs.ts";
+import { packageFromDevice, packageFromFiles } from "../lib/package.ts";
+import { analyze, otherSongUsers, HEAD_BYTES } from "../lib/analyze.ts";
+import { runRules } from "../lib/rules.ts";
+import { buildOptimized } from "../lib/planner.ts";
+import { writePlan, writeToDevice } from "../lib/writeback.ts";
+import { scanSong } from "../lib/songxml.ts";
 import { buildTestPackage } from "../tools/make_test_package.js";
 import { FakeDeluge } from "./fake_deluge.js";
 import { latin1 } from "./helpers.js";

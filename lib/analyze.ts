@@ -1,21 +1,23 @@
 // Analysis of one song in a package: its references resolved to package files, each file's format, and how its
-// stereo channels relate. The rules (rules.js) read this; the planner (planner.js) acts on it.
+// stereo channels relate. The rules (rules.ts) read this; the planner (planner.ts) acts on it.
 
-import { scanSong } from "./songxml.js";
-import { cp437ToUnicode } from "./cp437.js";
-import { parseAudio, decodeAudio, loadProblems } from "./audio.js";
-import { classifyStereo } from "./mono.js";
+import { scanSong } from "./songxml.ts";
+import { cp437ToUnicode } from "./cp437.ts";
+import { parseAudio, decodeAudio, loadProblems } from "./audio.ts";
+import { classifyStereo } from "./mono.ts";
+import { entryAt } from "./package.ts";
+import type { Analysis, AnalysisFile, AnalyzeProgress, AudioInfo, OtherUsers, Package, PackageEntry, ResolvedRef } from "./types.ts";
 
-export const latin1Decode = (bytes) => {
+export const latin1Decode = (bytes: Uint8Array): string => {
 	let s = "";
 	for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
 	return s;
 };
 
-export const nextTick = () => new Promise((r) => setTimeout(r, 0));
+export const nextTick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 /** The collect-media folder for a song: SONGS/X.XML -> SONGS/X/ (audio_file_manager.cpp:456-478). */
-export function collectedFolder(songPath) {
+export function collectedFolder(songPath: string): string {
 	return songPath.replace(/\.[^/.]*$/, "") + "/";
 }
 
@@ -24,7 +26,7 @@ export function collectedFolder(songPath) {
  * folder, first with the path after SAMPLES/ flattened ("/" -> "_"), then the bare file name
  * (audio_file_manager.cpp:435-461, 654-700). There is no card-wide search.
  */
-export function resolvePath(pkg, songPath, refPath) {
+export function resolvePath(pkg: Package, songPath: string, refPath: string): { resolved: string | null; viaFallback: boolean } {
 	const p = cp437ToUnicode(refPath).replace(/\\/g, "/");
 	const direct = pkg.get(p);
 	if (direct) return { resolved: direct.name, viaFallback: false };
@@ -42,7 +44,12 @@ export function resolvePath(pkg, songPath, refPath) {
 export const HEAD_BYTES = 4096;
 
 /** A device entry's header: the first HEAD_BYTES, then 64 KiB if the data chunk wasn't in them, then the whole file. */
-export async function readAudioHeader(entry) {
+/** A device entry: it can read a file's first bytes alone. */
+export type HeadReader = PackageEntry & { readHead(n: number): Promise<Uint8Array> };
+
+const readsHeads = (entry: PackageEntry): entry is HeadReader => !!entry.readHead;
+
+export async function readAudioHeader(entry: HeadReader): Promise<AudioInfo> {
 	for (const n of [HEAD_BYTES, 65536]) {
 		if (n >= entry.size) break;
 		const info = parseAudio(await entry.readHead(n), entry.size);
@@ -52,14 +59,14 @@ export async function readAudioHeader(entry) {
 }
 
 /** The paths a song's active references name, for a device package's prepare(). */
-export function refPathsOf(songBytes) {
+export function refPathsOf(songBytes: Uint8Array): string[] {
 	return scanSong(latin1Decode(songBytes))
 		.refs.filter((r) => r.active && r.path)
 		.map((r) => cp437ToUnicode(r.path).replace(/\\/g, "/"));
 }
 
 /** Can decodeAudio() read this file? */
-export function decodable(info) {
+export function decodable(info: AudioInfo): boolean {
 	return (
 		(info.container === "wav" || info.container === "aiff") &&
 		info.dataOffset >= 0 &&
@@ -75,8 +82,12 @@ export function decodable(info) {
  * onCard: the package is the Deluge's card (over USB), so a missing file isn't on the card, not only missing from what
  * was opened.
  */
-export async function analyze(pkg, songPath, { onProgress = () => {}, yieldEvery = nextTick } = {}) {
-	// A device package lists only the folders a song points into (package.js)
+export async function analyze(
+	pkg: Package,
+	songPath: string,
+	{ onProgress = () => {}, yieldEvery = nextTick }: { onProgress?: (p: AnalyzeProgress) => void; yieldEvery?: () => Promise<unknown> } = {},
+): Promise<Analysis> {
+	// A device package lists only the folders a song points into (package.ts)
 	if (pkg.prepare) await pkg.prepare(songPath, refPathsOf);
 	const songEntry = pkg.get(songPath);
 	if (!songEntry) throw new Error(`${songPath} isn't in the package.`);
@@ -85,43 +96,49 @@ export async function analyze(pkg, songPath, { onProgress = () => {}, yieldEvery
 	if (!scan.refs.length && !scan.sounds.length && !/<song[\s>]/.test(songText))
 		throw new Error(`${songPath} doesn't look like a Deluge song.`);
 
-	const refs = scan.refs.map((r) => ({ ...r, ...(r.active && r.path ? resolvePath(pkg, songPath, r.path) : { resolved: null, viaFallback: false }) }));
-	const files = new Map();
+	const refs = scan.refs.map((r): ResolvedRef => ({ ...r, ...(r.active && r.path ? resolvePath(pkg, songPath, r.path) : { resolved: null, viaFallback: false }) }));
+	// Each file with the references that resolve to it, in the order the song names them; the header pass below
+	// completes each into an AnalysisFile.
+	const using = new Map<string, Pick<AnalysisFile, "path" | "refs" | "users" | "wavetable">>();
 	for (const r of refs) {
 		if (!r.resolved) continue;
-		let f = files.get(r.resolved);
+		let f = using.get(r.resolved);
 		if (!f) {
 			f = { path: r.resolved, refs: [], users: new Set(), wavetable: false };
-			files.set(r.resolved, f);
+			using.set(r.resolved, f);
 		}
 		f.refs.push(r);
 		f.users.add(r.context.name);
 		if (r.wavetable) f.wavetable = true;
 	}
+	const files = new Map<string, AnalysisFile>();
 
 	// Each file's header. A device entry (readHead) is read in two passes: headers first, then the whole file only
 	// where the audio itself matters (stereo classification). Other packages read each file once, whole.
 	let done = 0;
-	const needAudio = [];
-	for (const f of files.values()) {
-		const entry = pkg.get(f.path);
-		onProgress({ phase: "header", done, total: files.size, file: f.path, bytesTotal: files.size * HEAD_BYTES });
-		let bytes = null;
-		if (entry.readHead) {
-			f.size = entry.size;
-			f.info = await readAudioHeader(entry);
+	const needAudio: AnalysisFile[] = [];
+	for (const u of using.values()) {
+		const entry = entryAt(pkg, u.path);
+		onProgress({ phase: "header", done, total: using.size, file: u.path, bytesTotal: using.size * HEAD_BYTES });
+		let bytes: Uint8Array | null = null;
+		let size: number;
+		let info: AudioInfo;
+		if (readsHeads(entry)) {
+			size = entry.size;
+			info = await readAudioHeader(entry);
 		} else {
 			bytes = await entry.read();
-			f.size = bytes.length;
-			f.info = parseAudio(bytes);
+			size = bytes.length;
+			info = parseAudio(bytes);
 		}
-		f.problems = loadProblems(f.info);
-		f.decodable = decodable(f.info);
+		const f: AnalysisFile = { ...u, size, info, problems: loadProblems(info), decodable: decodable(info), stereo: null };
+		files.set(f.path, f);
 		if (f.info.clm) f.wavetable = true;
-		f.stereo = null;
 		if (f.decodable && f.info.channels === 2) {
-			if (bytes) f.stereo = classifyStereo(...decodeAudio(bytes, f.info));
-			else if (!f.wavetable) needAudio.push(f);
+			if (bytes) {
+				const [l, r] = decodeAudio(bytes, f.info);
+				f.stereo = classifyStereo(l, r);
+			} else if (!f.wavetable) needAudio.push(f);
 		}
 		done++;
 		await yieldEvery();
@@ -130,9 +147,9 @@ export async function analyze(pkg, songPath, { onProgress = () => {}, yieldEvery
 	for (let i = 0; i < needAudio.length; i++) {
 		const f = needAudio[i];
 		onProgress({ phase: "audio", done: i, total: needAudio.length, file: f.path, bytesTotal });
-		const bytes = await pkg.get(f.path).read();
-		const info = parseAudio(bytes);
-		f.stereo = classifyStereo(...decodeAudio(bytes, info));
+		const bytes = await entryAt(pkg, f.path).read();
+		const [l, r] = decodeAudio(bytes, parseAudio(bytes));
+		f.stereo = classifyStereo(l, r);
 		await yieldEvery();
 	}
 	onProgress({ done: files.size, total: files.size, file: null });
@@ -155,9 +172,13 @@ export async function analyze(pkg, songPath, { onProgress = () => {}, yieldEvery
  * whole (only the song files; their text names the samples), so over USB it costs the songs' total size: the page asks
  * first. Presets (SYNTHS/, KITS/) aren't read.
  */
-export async function otherSongUsers(pkg, a, { songs = pkg.songs, onProgress = () => {} } = {}) {
+export async function otherSongUsers(
+	pkg: Package,
+	a: Analysis,
+	{ songs = pkg.songs, onProgress = () => {} }: { songs?: string[]; onProgress?: (p: { done: number; total: number; file: string | null }) => void } = {},
+): Promise<OtherUsers> {
 	const mine = new Map([...a.files.keys()].map((p) => [p.toLowerCase(), p]));
-	const out = new Map();
+	const out: OtherUsers = new Map();
 	const others = songs.filter((s) => s.toLowerCase() !== a.songPath.toLowerCase());
 	for (let i = 0; i < others.length; i++) {
 		onProgress({ done: i, total: others.length, file: others[i] });
@@ -166,8 +187,9 @@ export async function otherSongUsers(pkg, a, { songs = pkg.songs, onProgress = (
 		for (const r of refPathsOf(await entry.read())) {
 			const p = mine.get(r.replace(/^\/+/, "").toLowerCase());
 			if (!p) continue;
-			if (!out.has(p)) out.set(p, new Set());
-			out.get(p).add(others[i]);
+			const users = out.get(p);
+			if (users) users.add(others[i]);
+			else out.set(p, new Set([others[i]]));
 		}
 	}
 	onProgress({ done: others.length, total: others.length, file: null });

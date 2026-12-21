@@ -15,7 +15,7 @@ import {
 	MAX_REQUEST,
 	WRITE_CHUNK,
 	MAX_WRITE_CHUNK,
-} from "../lib/sysexfs.js";
+} from "../lib/sysexfs.ts";
 import { FakeDeluge } from "./fake_deluge.js";
 import { Rng } from "./helpers.js";
 
