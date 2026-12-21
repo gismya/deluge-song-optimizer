@@ -58,7 +58,8 @@
 					<code>?fake-deluge=&lt;zip&gt;</code> puts a pretend Deluge, whose card holds the zip's files, behind "Connect to
 					the Deluge". It works only on a local copy (the site doesn't publish it):
 				</p>
-				<pre>cd contrib/song_optimizer
+				<pre>git clone https://github.com/gismya/deluge-song-optimizer
+cd deluge-song-optimizer
 node tools/make_test_package.js test_package.zip --small
 python3 -m http.server
 # open http://localhost:8000/?fake-deluge=test_package.zip</pre>

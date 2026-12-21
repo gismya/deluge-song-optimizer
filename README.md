@@ -1,4 +1,4 @@
-# Deluge song optimizer (proof of concept)
+# Deluge song optimizer (early version)
 
 A static web page that checks a Deluge song package for what makes it heavy on CPU, RAM and SD bandwidth, and
 rewrites the samples it safely can. It runs entirely in the browser: no server, no upload, no dependencies, no build.
@@ -6,11 +6,18 @@ It reads a zip, a folder, or the Deluge itself over USB, and writes a zip or, ov
 
 Live: <https://deluge-song-optimizer.ecnh.workers.dev>
 
+Feedback, bugs and ideas: [issues](https://github.com/gismya/deluge-song-optimizer/issues). Not made by Synthstrom
+Audible. Firmware paths in the code and the cards' references (`processing/sound/sound.cpp:...`) are under
+`src/deluge/` in the [Deluge community firmware](https://github.com/SynthstromAudible/DelugeFirmware). The page was
+started in [gismya/deluge-generative](https://github.com/gismya/deluge-generative) (a firmware fork) and moved here
+with its history.
+
 ## Run it
 
 ES modules don't load over `file://`, so serve the folder:
 
-    cd contrib/song_optimizer
+    git clone https://github.com/gismya/deluge-song-optimizer
+    cd deluge-song-optimizer
     python3 -m http.server
 
 Open <http://localhost:8000/>. Drop a zip, or a folder (a whole SD card works), pick the song, read the report, tick
@@ -42,7 +49,6 @@ and songs never leave the browser. `wrangler.jsonc` names it, `.assetsignore` ke
 off the site, and `_headers` sets a strict Content-Security-Policy plus `Permissions-Policy: midi=(self)`. HTTPS is
 what lets Web MIDI with SysEx work there. To publish (needs `npx wrangler login` to the account first):
 
-    cd contrib/song_optimizer
     npx wrangler deploy
 
 ## Over USB: "Connect to Deluge (USB)"
@@ -124,13 +130,14 @@ rename) is what drags the write-back's rate down on small files.
 
 ## Tests
 
-    node --test contrib/song_optimizer/test/
+    node --test test/
 
-Pure logic only (`lib/` has no DOM). Not wired into CI. `test/sysexfs.test.js` and `test/device.test.js` cover the
+Pure logic only (`lib/` has no DOM). GitHub Actions runs them on every push and pull request. `test/sysexfs.test.js` and `test/device.test.js` cover the
 USB mode against the fake Deluge: packing, framing, chunked reads and writes, the open-file limit, lost replies,
 write-then-rename, cleanup on an error, and the whole flow (the card gains exactly the new song and `_OPT_` files).
 
-Against real firmware:
+Against real firmware (these run from a checkout of [gismya/deluge-generative](https://github.com/gismya/deluge-generative)
+with this repo at `contrib/song_optimizer`: they use its emulator, its `./dbt` and its USB scripts):
 
     # delugemu (a ./dbt build release; takes an emulator slot). Over the DIN port: with the pinned delugemu
     # (nightly-20261102-23d1e74) the firmware's USB-MIDI output reaches the host but nothing sent to it arrives, so
