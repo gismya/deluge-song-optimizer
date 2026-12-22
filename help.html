@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="color-scheme" content="light dark" />
+		<meta name="color-scheme" content="dark" />
 		<title>Help: Deluge song optimizer</title>
 		<meta name="description" content="Every check the Deluge song optimizer runs on a song: samples that won't play, sample fixes it makes, and settings to change on the Deluge." />
 		<meta property="og:type" content="website" />
@@ -18,6 +18,8 @@
 		<meta name="twitter:card" content="summary_large_image" />
 		<link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
+		<link rel="preload" href="fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="fonts/barlow-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
 		<link rel="stylesheet" href="style.css" />
 	</head>
 	<body class="help">
@@ -50,7 +52,7 @@
 						voice costs varies a lot from sound to sound. It comes out a little low if the samples aren't included.
 					</dd>
 					<dt>Sample size</dt>
-					<dd>All the samples together, against the Deluge's memory for samples (about 65 MB). Past it, long samples may cut out.</dd>
+					<dd>All the samples together, before and after the ticked fixes, against the Deluge's memory for samples (about 65 MB). Past it, long samples may cut out.</dd>
 					<dt>Check the other songs</dt>
 					<dd>Over USB: which of the samples being converted other songs use too. Those songs keep the originals.</dd>
 				</dl>

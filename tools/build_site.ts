@@ -10,8 +10,8 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** The files the page loads that aren't compiled: the pages, the style sheet, the images and Cloudflare's headers file. */
-const STATIC = ["index.html", "help.html", "style.css", "images", "_headers"];
+/** The files the page loads that aren't compiled: the pages, the style sheet, its fonts, the images and Cloudflare's headers file. */
+const STATIC = ["index.html", "help.html", "style.css", "fonts", "images", "_headers"];
 
 const dev = process.argv.includes("--dev");
 const root = fileURLToPath(new URL("..", import.meta.url));

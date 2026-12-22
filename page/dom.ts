@@ -37,6 +37,7 @@ interface PageElements {
 	notes: HTMLElement;
 	"open-choices": HTMLElement;
 	"others-result": HTMLElement | null;
+	pads: HTMLElement | null;
 	"pick-device": HTMLButtonElement;
 	"pick-folder-btn": HTMLButtonElement;
 	"pick-folder": HTMLInputElement;
@@ -58,6 +59,7 @@ interface PageElements {
 	"result-song": HTMLElement;
 	"result-stale": HTMLElement;
 	result: HTMLElement;
+	"sample-size": HTMLElement | null;
 	"sample-table": HTMLElement | null;
 	"song-go": HTMLButtonElement;
 	"song-label": HTMLElement;

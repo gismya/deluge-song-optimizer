@@ -22,7 +22,7 @@ test("index.html has every element page/dom.ts's PageElements says it has, and n
 		[],
 		"in index.html, but typed as the report's (| null)",
 	);
-	assert.deepEqual(made.sort(), ["advice", "advice-intro", "fixes", "others-result", "sample-table", "verdict"]);
+	assert.deepEqual(made.sort(), ["advice", "advice-intro", "fixes", "others-result", "pads", "sample-size", "sample-table", "verdict"]);
 });
 
 test("the page's and lib/'s modules import each other without a cycle, and lib/ imports none of the page's", () => {

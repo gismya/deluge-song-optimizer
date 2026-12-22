@@ -61,6 +61,7 @@ export async function checkSong(songPath: string): Promise<void> {
 		stopBytes?.();
 	}
 	state.results = { zip: null, writes: [] };
+	state.padPage = 0;
 	$("apply-status").textContent = "";
 	detail("");
 	const r = rateOf(pkg.stats ?? { bytes: 0, ms: 0 });

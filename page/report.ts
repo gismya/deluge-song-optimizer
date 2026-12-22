@@ -10,14 +10,17 @@ import type { Child } from "./dom.ts";
 import { phaseMeter, rateOf, secs, transferText } from "./transfer.ts";
 import { checked, currentResult, opened, state, words } from "./state.ts";
 import { learnMore, measureOnDeluge, renderAdvice } from "./advice.ts";
-import { renderSampleTable, samplesDetails } from "./samples.ts";
+import { hueOf, renderPads } from "./pads.ts";
+import { renderSampleSize, renderSampleTable, samplesDetails } from "./samples.ts";
 import { renderApply } from "./apply.ts";
 
 /** Everything that depends on the choice of fixes, redrawn after a change. */
 export function choiceChanged(): void {
 	$("apply-status").textContent = "";
 	renderVerdict();
+	renderPads();
 	renderAdvice();
+	renderSampleSize();
 	renderSampleTable();
 	renderApply();
 }
@@ -28,23 +31,23 @@ export function renderReport(): void {
 	const { errors, advice } = session.summary();
 	const fixes = session.fixes;
 	const text = words();
-	const sections: (Node | Node[] | null)[] = [h("div", { id: "verdict" })];
-	if (errors.length) sections.push(h("h3", {}, "Problems"), findingList(errors));
-	sections.push(h("h3", {}, "Make the samples lighter"));
-	if (fixes.length)
-		sections.push(
+	const part = (title: string, ...children: Child[]) => h("div", { class: "part" }, h("h3", {}, title), children);
+	$("report").replaceChildren(
+		h("div", { id: "verdict" }),
+		h("div", { id: "pads", class: "pads" }),
+		...(errors.length ? [part("Problems", findingList(errors))] : []),
+		part(
+			"Make the samples lighter",
 			h("p", { class: "muted" }, text.fixesIntro),
-			h("fieldset", { id: "fixes", class: "plain" }, h("legend", { class: "visually-hidden" }, "Fixes"), fixGroups(fixes)),
-			whyDetails(fixes),
-		);
-	else sections.push(h("p", { class: "muted" }, text.fixesIntro));
-	if (pkg.device) sections.push(otherSongsOffer(pkg));
-	sections.push(h("h3", {}, "Settings to look at on the Deluge"));
-	sections.push(advice.length ? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })] : h("p", { class: "muted" }, text.adviceIntro));
-	sections.push(samplesDetails());
-	$("report").replaceChildren(...sections.flat().filter((n) => n !== null));
+			fixes.length ? [h("fieldset", { id: "fixes", class: "plain" }, h("legend", { class: "visually-hidden" }, "Fixes"), fixGroups(fixes)), whyDetails(fixes)] : null,
+			pkg.device ? otherSongsOffer(pkg) : null,
+		),
+		part("Settings to look at on the Deluge", advice.length ? [h("p", { class: "muted", id: "advice-intro" }), h("div", { id: "advice" })] : h("p", { class: "muted" }, text.adviceIntro)),
+		h("div", { class: "part" }, samplesDetails()),
+	);
 	$("measure").replaceChildren(measureOnDeluge());
 	renderVerdict();
+	renderPads();
 	renderAdvice();
 }
 
@@ -119,7 +122,7 @@ function fixGroups(fixes: readonly FixFinding[]): HTMLFieldSetElement[] {
 			if (focusId) options.querySelector<HTMLInputElement>(`[data-id="${CSS.escape(focusId)}"]`)?.focus();
 		};
 		render();
-		return h("fieldset", { class: `fix-group${items.some((f) => f.restores) ? " restores" : ""}` }, h("legend", {}, base(file.path)), meta, options);
+		return h("fieldset", { class: `fix-group ${hueOf(file.path)}`, "data-file": file.path }, h("legend", {}, base(file.path)), meta, options);
 	});
 }
 

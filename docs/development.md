@@ -23,7 +23,7 @@ Open <http://localhost:8000/>. Build again after a change. Node runs the `.ts` f
 - `npm test`: the tests (`node --test`).
 - `npm run build`: `tools/build_site.ts` empties `dist/`, compiles `app.ts`, `page/`, `help.ts` and the `lib/`
   modules they import (`tsconfig.build.json`, no Node types), and copies `index.html`, `help.html`, `style.css`,
-  `images/` and `_headers` next to them. A new file the pages load as it is goes in its `STATIC` list.
+  `fonts/`, `images/` and `_headers` next to them. A new file the pages load as it is goes in its `STATIC` list.
 - `npm run build:dev`: the same into `dist-dev/`, plus the fake Deluge (below).
 - `npm run format`: [Biome](https://biomejs.dev) formats the code, the CSS, JSON and YAML in place, as `biome.jsonc`
   says: tabs, 200 columns, double quotes, semicolons, trailing commas. The markdown is wrapped by hand at 120 columns.
@@ -64,6 +64,8 @@ what it owns:
   `checked()`, `currentResult()`, `words()` (the texts from `lib/verdict.ts`), `replaceChoice()` and `reset()`.
 - `samples.ts`, `advice.ts`: step 2's sample table and numbers, and the settings cards with their voice counts and
   "Check it on the Deluge".
+- `pads.ts`: step 2's pad grid, a row per sample, eight at a time with arrows to scroll, the checkbox that leaves out
+  the samples with no fixes, and each sample's colour (`hueOf()`).
 - `apply.ts`: step 3 as it shows (`renderApply`, the replace options), `setBusy`, and `optimize()`, the build with
   progress that the zip and the write both use.
 - `report.ts`: step 2: `renderReport`, the verdict, the fix boxes, the problems, "Check the other songs", and
@@ -76,10 +78,13 @@ what it owns:
   the error message). It's kept in one file so it can move into `lib/` (issue #1).
 - `main.ts`: loads the parts (each adds its own listeners when it loads) and adds the few listeners no part owns.
 
-The imports go one way: `dom` and `transfer` at the bottom, then `state`, then `samples`, `advice` and `apply`, then
-`report`, then `check` (which `open` imports, which `usb` imports), `download` and `write`, and `main` at the top. No
-file imports one above it. `test/page.test.ts` fails on an import cycle, type imports included, and on a `lib/` file
+The imports go one way: `dom` and `transfer` at the bottom, then `state`, then `samples`, `advice`, `pads` and `apply`,
+then `report`, then `check` (which `open` imports, which `usb` imports), `download` and `write`, and `main` at the top.
+No file imports one above it. `test/page.test.ts` fails on an import cycle, type imports included, and on a `lib/` file
 that imports the page.
+
+`style.css` is dark only. Its fonts (Barlow and Barlow Condensed, under the SIL Open Font License) are in `fonts/`, so
+the page loads nothing from other sites.
 
 ## The library
 
@@ -297,7 +302,7 @@ The page is a Cloudflare Worker with static assets only: there's no Worker code,
 
 - `wrangler.jsonc` names it and serves `dist/`, which holds only the built site.
 - `_headers` sets a strict Content-Security-Policy plus `Permissions-Policy: midi=(self)`.
-- `images/`: the favicon (`favicon.svg`, a pad grid in the page's accent), the same full-bleed at 180 px
+- `images/`: the favicon (`favicon.svg`, a pad grid in the page's pad colours), the same full-bleed at 180 px
   (`apple-touch-icon.png`), and the link preview (`og-image.png`, 1200x630: a card with the title beside the example
   song's report, screenshotted in Chrome). The pages' `og:` and `twitter:` tags point at it by its absolute URL on
   the site, so a preview shows what's deployed.

@@ -51,6 +51,8 @@ interface PageState {
 	originalsReplaced: boolean;
 	// Which settings rows are open: the two heaviest at first, then whatever the musician opened or closed.
 	adviceOpen: Set<string> | null;
+	padPage: number; // which eight samples the pad grid shows, from 0: the largest (page/pads.ts)
+	padsFixable: boolean; // the pad grid leaves out the samples with no fixes; kept from song to song
 	results: { zip: ZipResult | null; writes: WriteResult[] };
 	usedSongs: Set<string>; // lower-case song paths written or zipped from this card, so the next name is really free
 	busy: boolean; // a zip is being built or a write is running: the fixes can't change meanwhile
@@ -64,6 +66,8 @@ export const state: PageState = {
 	checkRun: 0,
 	originalsReplaced: false,
 	adviceOpen: null,
+	padPage: 0,
+	padsFixable: false,
 	results: { zip: null, writes: [] },
 	usedSongs: new Set<string>(),
 	busy: false,

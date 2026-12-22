@@ -1,5 +1,6 @@
-// Step 2's "All samples and numbers": the song's numbers (sounds, clips, sample size against the Deluge's sample
-// memory) and the table of every sample with its format and what the checks say about it.
+// Step 2's "All samples and numbers": the song's numbers (sounds, clips, sample size before and after the ticked
+// fixes, against the Deluge's sample memory) and the table of every sample with its format and what the checks say
+// about it.
 
 import { AUDIO_RAM } from "../lib/verdict.ts";
 import { base, plural, size } from "../lib/words.ts";
@@ -29,7 +30,6 @@ export function samplesDetails(): HTMLDetailsElement {
 	const session = checked();
 	const a = session.analysis;
 	const files = [...a.files.values()];
-	const sampleBytes = files.reduce((n, f) => n + f.size, 0);
 	const kitRows = a.sounds.filter((s) => s.inKit).length;
 	const { missing } = session.summary().left;
 	const stat = (label: string, value: string, ...more: Child[]) => h("div", {}, h("dt", {}, label), h("dd", {}, value), ...more.map((m) => h("div", { class: "sub" }, m)));
@@ -39,16 +39,35 @@ export function samplesDetails(): HTMLDetailsElement {
 		stat("Sounds", `${a.sounds.length}`, `${plural(a.sounds.length - kitRows, "synth")}, ${plural(kitRows, "kit row")}`),
 		stat("Audio clips", `${a.audioClips.filter((c) => c.path).length}`),
 		stat("Samples", `${files.length}`, missing ? `plus ${missing} missing` : "none missing"),
-		stat(
-			"Sample size",
-			size(sampleBytes),
-			h("meter", { min: 0, max: AUDIO_RAM, high: AUDIO_RAM * 0.75, optimum: 0, value: Math.min(sampleBytes, AUDIO_RAM), "aria-label": "Share of the Deluge's sample memory" }),
-			`of the Deluge's ${size(AUDIO_RAM)} for samples`,
-		),
+		h("div", { id: "sample-size" }),
 	);
 	const details = h("details", { class: "table" }, h("summary", {}, `All samples and numbers (${files.length})`), stats, h("div", { id: "sample-table" }));
-	queueMicrotask(renderSampleTable);
+	queueMicrotask(() => {
+		renderSampleSize();
+		renderSampleTable();
+	});
 	return details;
+}
+
+/** The samples' size together, before and after the ticked fixes, each against the Deluge's sample memory. */
+export function renderSampleSize(): void {
+	const el = $("sample-size");
+	if (!el) return;
+	const { before, after, ticked } = checked().summary();
+	const line = (when: string, text: string, bytes: number) =>
+		h(
+			"dd",
+			{},
+			h("span", { class: "sub" }, when),
+			text,
+			h("meter", { min: 0, max: AUDIO_RAM, high: AUDIO_RAM * 0.75, optimum: 0, value: Math.min(bytes, AUDIO_RAM), "aria-label": `${when}: share of the Deluge's sample memory` }),
+		);
+	el.replaceChildren(
+		h("dt", {}, "Sample size"),
+		line("Before", size(before), before),
+		line(ticked.length ? "After the ticked fixes" : "After (no fixes ticked)", ticked.length ? `about ${size(after)}` : size(after), after),
+		h("dd", { class: "sub" }, `The Deluge has ${size(AUDIO_RAM)} for samples.`),
+	);
 }
 
 export function renderSampleTable(): void {
