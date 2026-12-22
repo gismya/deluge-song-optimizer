@@ -216,56 +216,36 @@ select {
 }
 
 /* step 1 */
-.choices {
+/* the ways to open a song on the left, the pads on the right; files can be dropped anywhere on it */
+.open-card {
 	display: grid;
-	gap: 1rem;
-}
-.choice {
-	display: grid;
-	column-gap: 3rem;
+	grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+	gap: 1.75rem 3rem;
+	align-items: center;
 	border: 1px solid var(--line);
 	border-radius: var(--radius);
 	padding: 1.75rem 2rem;
 	background: var(--panel);
 }
-.choice > * {
-	grid-column: 1;
+.ways > div + div {
+	border-top: 1px solid var(--line);
+	margin-top: 1.5rem;
+	padding-top: 1.5rem;
 }
-.choice h3 {
+.ways h3 {
 	font-size: 1.8rem;
 	margin: 0 0 0.25rem;
 }
-/* the pads on the right, the text centred beside them: an empty row above it and one below */
-#drop {
-	grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-	grid-template-rows: 1fr repeat(3, auto) 1fr;
-}
-#drop h3 {
-	grid-row: 2;
-}
-#drop p {
-	grid-row: 3;
-}
-#drop .row {
-	grid-row: 4;
+.ways .muted {
+	font-size: 0.9rem;
+	margin-bottom: 0;
 }
 #drop.over {
 	border-color: var(--accent);
 }
-.choice-usb {
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-}
-.choice-usb .row {
-	grid-column: 2;
-	grid-row: 1 / span 3;
-}
 .start-pads {
 	display: block;
 	inline-size: 100%;
-	grid-column: 2;
-	grid-row: 1 / -1;
-	align-self: center;
 }
 .start-pads path {
 	stroke: var(--hue);
@@ -552,21 +532,24 @@ ul.findings > li.error {
 .fix-group legend {
 	/* floated, a legend is laid out as any other element instead of on the fieldset's edge */
 	float: left;
+	box-sizing: border-box;
 	inline-size: 100%;
+	/* the dot goes here, so a long name wraps beside it */
+	position: relative;
+	padding: 0 0 0 1.4rem;
 	margin: 0 0 0.4rem;
-	padding: 0;
 	font-size: 1.1rem;
 	font-weight: 600;
 	overflow-wrap: anywhere;
 }
 .fix-group legend::before {
 	content: "";
-	display: inline-block;
+	position: absolute;
+	inset: 0.35em auto auto 0;
 	inline-size: 0.8rem;
 	block-size: 0.8rem;
 	border-radius: var(--pad-radius);
 	background: var(--hue, var(--control));
-	margin-right: 0.6rem;
 }
 .group-meta {
 	clear: both;
@@ -813,6 +796,7 @@ details.why dd {
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	column-gap: 1.5rem;
 	align-items: end;
+	align-content: start;
 }
 #sample-size > :is(dt, dd.sub) {
 	grid-column: 1 / -1;
@@ -1092,19 +1076,8 @@ a {
 }
 @media (width < 60rem) {
 	#report,
-	#drop {
+	.open-card {
 		grid-template-columns: minmax(0, 1fr);
-	}
-	#drop {
-		grid-template-rows: none;
-	}
-	#drop :is(h3, p, .row) {
-		grid-row: auto;
-	}
-	.start-pads {
-		grid-column: 1;
-		grid-row: auto;
-		margin-top: 1rem;
 	}
 	.stats {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1120,14 +1093,11 @@ a {
 	h1 {
 		font-size: 2.4rem;
 	}
-	.choice,
+	.open-card,
 	.verdict,
 	.pads,
 	#step-apply {
 		padding: 1.25rem;
-	}
-	.choice-usb {
-		display: block;
 	}
 	.pads-row {
 		grid-template-columns: minmax(0, 1fr) auto;

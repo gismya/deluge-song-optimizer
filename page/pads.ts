@@ -49,7 +49,7 @@ export function renderPads(): void {
 		const after = session.sizeOf(f.path);
 		const [sizeNow, sizeAfter] = [size(f.size), size(after)];
 		const content = [
-			h("span", { class: "pads-name" }, base(f.path)),
+			h("span", { class: "pads-name", title: f.path }, base(f.path)), // a long name is cut short
 			cells(padsFor(after), padsFor(f.size)),
 			h("span", { class: "pads-size" }, sizeNow === sizeAfter ? sizeNow : `${sizeNow} → ${sizeAfter}`),
 		];

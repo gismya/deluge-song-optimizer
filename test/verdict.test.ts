@@ -156,6 +156,8 @@ table(
 		["settings left to change", { summary: { advice: [group("Unison"), group("Filters", true)] } }, "The samples are in good shape. The settings below are where the weight is."],
 		["every setting taken care of", { summary: { advice: [group("Unison", true)] } }, "The samples are in good shape."],
 		["nothing at all", {}, "The samples are in good shape."],
+		["no samples", { summary: { before: 0, after: 0, advice: [group("Unison")] } }, "This song uses no samples."],
+		["its only sample missing", { summary: { before: 0, after: 0, left: left(1) } }, "The samples that are here are in good shape, but some are missing or won't play."],
 	],
 	(t) => t.verdict.headline,
 );
@@ -345,6 +347,7 @@ table(
 table(
 	"the intro lines of the fixes and the settings",
 	[
+		["no samples", { summary: { before: 0, after: 0 } }, ["There are no samples to make lighter.", "Nothing stands out."]],
 		["no fixes, no advice", {}, ["The samples are already in a shape the Deluge plays easily.", "Nothing stands out."]],
 		[
 			"fixes ticked for you, settings to change",

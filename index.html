@@ -37,57 +37,59 @@
 		<section class="step" id="step-open" aria-labelledby="h-open">
 			<h2 id="h-open"><span class="num" aria-hidden="true">1</span>Open your song</h2>
 			<div id="open-choices">
-				<div class="choices">
-					<div class="choice" id="drop">
-						<h3>From this computer</h3>
-						<p>
-							Drop a zip or a folder here, holding the song from <code>SONGS</code> and the samples it uses. A copy of
-							the whole SD card works too.
-						</p>
-						<div class="row">
-							<button type="button" id="pick-zip-btn">Choose a zip…</button>
-							<button type="button" id="pick-folder-btn">Choose a folder…</button>
+				<div class="open-card" id="drop">
+					<div class="ways">
+						<div>
+							<h3>From this computer</h3>
+							<p>
+								Drop a zip or a folder here, holding the song from <code>SONGS</code> and the samples it uses. A copy of
+								the whole SD card works too.
+							</p>
+							<div class="row">
+								<button type="button" id="pick-zip-btn">Choose a zip…</button>
+								<button type="button" id="pick-folder-btn">Choose a folder…</button>
+							</div>
+							<input type="file" id="pick-zip" accept=".zip,application/zip" hidden />
+							<input type="file" id="pick-folder" webkitdirectory multiple hidden />
 						</div>
-						<input type="file" id="pick-zip" accept=".zip,application/zip" hidden />
-						<input type="file" id="pick-folder" webkitdirectory multiple hidden />
-						<!-- a made-up song on 16 by 8 pads, as on the Deluge; a drag over the box lights them all -->
-						<svg class="start-pads" viewBox="0.5 0.5 159 79" aria-hidden="true">
-							<defs>
-								<pattern id="pad" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="0.5" y="0.5" width="9" height="9" rx="2.1" fill="#fff" /></pattern>
-								<mask id="pad-grid"><rect width="160" height="80" fill="url(#pad)" /></mask>
-							</defs>
-							<g mask="url(#pad-grid)">
-								<rect class="off" width="160" height="80" />
-								<path class="hue-1" d="M0 5h10M40 5h10M80 5h10M120 5h10" />
-								<path class="hue-2" d="M40 15h10M120 15h10" />
-								<path class="hue-3" d="M0 25h10M20 25h10M40 25h10M60 25h10M80 25h10M100 25h10M120 25h10M140 25h10" />
-								<path class="hue-4" d="M60 35h10M140 35h20" />
-								<path class="hue-5" d="M0 45h30M80 45h30" />
-								<path class="hue-6" d="M30 55h30M110 55h30" />
-								<path class="hue-7" d="M0 65h80" />
-								<path class="hue-8" d="M80 75h80" />
-								<g class="all">
-									<path class="hue-1" d="M0 5h160" />
-									<path class="hue-2" d="M0 15h160" />
-									<path class="hue-3" d="M0 25h160" />
-									<path class="hue-4" d="M0 35h160" />
-									<path class="hue-5" d="M0 45h160" />
-									<path class="hue-6" d="M0 55h160" />
-									<path class="hue-7" d="M0 65h160" />
-									<path class="hue-8" d="M0 75h160" />
-								</g>
-								<rect class="playhead" width="10" height="80" />
+						<div>
+							<h3>From the Deluge, over USB</h3>
+							<p>Reads the song straight off its card, and can write the lighter version back. No card swapping.</p>
+							<div class="row">
+								<button type="button" id="pick-device">Connect to the Deluge</button>
+							</div>
+							<p class="muted">Needs community firmware 1.2 or later on the Deluge, and Chrome, Edge or Opera on a computer (not Safari).</p>
+						</div>
+					</div>
+					<!-- a made-up song on 16 by 8 pads, as on the Deluge; a drag over the card lights them all -->
+					<svg class="start-pads" viewBox="0.5 0.5 159 79" aria-hidden="true">
+						<defs>
+							<pattern id="pad" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="0.5" y="0.5" width="9" height="9" rx="2.1" fill="#fff" /></pattern>
+							<mask id="pad-grid"><rect width="160" height="80" fill="url(#pad)" /></mask>
+						</defs>
+						<g mask="url(#pad-grid)">
+							<rect class="off" width="160" height="80" />
+							<path class="hue-1" d="M0 5h10M40 5h10M80 5h10M120 5h10" />
+							<path class="hue-2" d="M40 15h10M120 15h10" />
+							<path class="hue-3" d="M0 25h10M20 25h10M40 25h10M60 25h10M80 25h10M100 25h10M120 25h10M140 25h10" />
+							<path class="hue-4" d="M60 35h10M140 35h20" />
+							<path class="hue-5" d="M0 45h30M80 45h30" />
+							<path class="hue-6" d="M30 55h30M110 55h30" />
+							<path class="hue-7" d="M0 65h80" />
+							<path class="hue-8" d="M80 75h80" />
+							<g class="all">
+								<path class="hue-1" d="M0 5h160" />
+								<path class="hue-2" d="M0 15h160" />
+								<path class="hue-3" d="M0 25h160" />
+								<path class="hue-4" d="M0 35h160" />
+								<path class="hue-5" d="M0 45h160" />
+								<path class="hue-6" d="M0 55h160" />
+								<path class="hue-7" d="M0 65h160" />
+								<path class="hue-8" d="M0 75h160" />
 							</g>
-						</svg>
-					</div>
-					<div class="choice choice-usb">
-						<h3>From the Deluge, over USB</h3>
-						<p>Reads the song straight off its card, and can write the lighter version back. No card swapping.</p>
-						<div class="row">
-							<button type="button" id="pick-device">Connect to the Deluge</button>
-						</div>
-						<p class="muted">Needs community firmware 1.2 or later on the Deluge, and Chrome, Edge or Opera on a computer (not Safari).</p>
-					</div>
+							<rect class="playhead" width="10" height="80" />
+						</g>
+					</svg>
 				</div>
 				<p class="example-row">No song at hand? <button type="button" class="link" id="try-example">Try an example song</button></p>
 				<div id="port-pick" hidden>

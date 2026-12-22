@@ -53,7 +53,12 @@ export function samplesDetails(): HTMLDetailsElement {
 export function renderSampleSize(): void {
 	const el = $("sample-size");
 	if (!el) return;
-	const { before, after, ticked } = checked().summary();
+	const session = checked();
+	const { before, after, ticked } = session.summary();
+	if (!before) {
+		el.replaceChildren(h("dt", {}, "Sample size"), h("dd", {}, "none"));
+		return;
+	}
 	const line = (when: string, text: string, bytes: number) =>
 		h(
 			"dd",
@@ -65,14 +70,15 @@ export function renderSampleSize(): void {
 	el.replaceChildren(
 		h("dt", {}, "Sample size"),
 		line("Before", size(before), before),
-		line(ticked.length ? "After the ticked fixes" : "After (no fixes ticked)", ticked.length ? `about ${size(after)}` : size(after), after),
+		line(ticked.length ? "After the ticked fixes" : session.fixes.length ? "After (no fixes ticked)" : "After (nothing to fix)", ticked.length ? `about ${size(after)}` : size(after), after),
 		h("dd", { class: "sub" }, `The Deluge has ${size(AUDIO_RAM)} for samples.`),
 	);
 }
 
 export function renderSampleTable(): void {
 	const table = $("sample-table");
-	if (table) table.replaceChildren(sampleTable([...checked().analysis.files.values()]));
+	const files = [...checked().analysis.files.values()];
+	if (table) table.replaceChildren(...(files.length ? [sampleTable(files)] : []));
 }
 
 // A finding's short text: a fix's label, else its title.

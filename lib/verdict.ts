@@ -90,9 +90,13 @@ export function fileSizeText(before: number, after: number, converted: boolean):
 }
 
 const it = (n: number) => (n === 1 ? "it" : "them");
+// nothing read, and nothing that should have been
+const noSamples = ({ summary: { before, left } }: PageState) => !before && !left.missing && !left.stuck;
 const openAdvice = ({ summary }: PageState) => summary.advice.filter((g) => !g.solved);
 
-function fixesIntro({ fixes }: PageState): string {
+function fixesIntro(state: PageState): string {
+	const { fixes } = state;
+	if (noSamples(state)) return "There are no samples to make lighter.";
 	if (!fixes.length) return "The samples are already in a shape the Deluge plays easily.";
 	return fixes.some((f) => f.defaultOn)
 		? "The fixes ticked for you don't change how the song sounds. Untick anything you'd rather keep as it is."
@@ -115,6 +119,7 @@ function headline(state: PageState): string {
 		return `${plural(restored.length, "sample")} won't play on the Deluge. The ticked fixes make ${it(restored.length)} play${converted.length ? ` and make ${does("other sample")}` : ""}.`;
 	if (converted.length) return `The ticked fixes make ${does("sample")}${changesSound.length ? "" : " without changing the sound"}.`;
 	if (state.fixes.some((f) => f.defaultOn)) return "No fixes are ticked.";
+	if (noSamples(state)) return "This song uses no samples.";
 	if (left.missing || left.stuck) return "The samples that are here are in good shape, but some are missing or won't play.";
 	return openAdvice(state).length ? "The samples are in good shape. The settings below are where the weight is." : "The samples are in good shape.";
 }
